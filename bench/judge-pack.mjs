@@ -2,7 +2,7 @@
 // Prepares blind judging: copies every run's diff under a random code, per task, and writes
 // the code-to-run key beside the pack directory, where a judge given only the pack cannot see it.
 //
-//   node bench/judge-pack.mjs --runs <dir> --out <dir>
+//   node bench/judge-pack.mjs --runs <dir> --out <dir> [--tasks a,b] [--labels bare,hint,cruise]
 //
 // Produces <out>/<task>/request.md, <out>/<task>/<code>.patch and <out>.key.json.
 import { randomInt } from 'node:crypto'
@@ -17,10 +17,13 @@ const arg = name => {
 }
 const runs = resolve(arg('runs'))
 const out = resolve(arg('out'))
+const tasks = arg('tasks')?.split(',')
+const labels = arg('labels')?.split(',')
 const key = {}
 
 for (const task of readdirSync(runs)) {
-  const cells = readdirSync(join(runs, task)).filter(c => existsSync(join(runs, task, c, 'diff.patch')))
+  if (tasks && !tasks.includes(task)) continue
+  const cells = readdirSync(join(runs, task)).filter(c => existsSync(join(runs, task, c, 'result.json')) && (!labels || labels.includes(c.replace(/-\d+$/, ''))))
   for (let i = cells.length - 1; i > 0; i--) {
     const j = randomInt(i + 1)
     ;[cells[i], cells[j]] = [cells[j], cells[i]]
