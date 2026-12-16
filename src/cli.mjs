@@ -9,7 +9,7 @@ import * as run from './run.mjs'
 
 const HELP = `cruise: autonomous plan, build, verify, review runs
 
-  cruise start "<task>" [--session ID] [--force]
+  cruise start "<task>" [--session ID] [--force]   (or the task on stdin)
   cruise status [--json]
   cruise phase plan|build|verify|review|done [--force --reason "..."]
   cruise plan import [path]
@@ -35,14 +35,15 @@ const taskIds = list => {
 
 const view = r => ({ ...r, summary: run.summary(r), next: run.nextStep(r) })
 
-function statusText(r, extra = []) {
-  const lines = [run.summary(r), `task: ${r.task}`, ...extra]
+function statusText(r, extra = [], { task = false } = {}) {
+  const lines = [run.summary(r), ...(task ? [`task: ${r.task}`] : []), ...extra]
   if (r.status === 'paused') lines.push(`paused: ${r.pause_reason}`)
   lines.push(`next: ${run.nextStep(r)}`)
   return lines.join('\n')
 }
 
-const answer = (r, extra) => ({ text: statusText(r, extra), json: view(r) })
+// `task` adds the request text, for the commands a reader comes to cold.
+const answer = (r, extra, opts) => ({ text: statusText(r, extra, opts), json: view(r) })
 
 async function readStdin() {
   const chunks = []
@@ -82,11 +83,13 @@ async function dispatch(argv) {
     case 'start': {
       const { positionals, options } = parseArgs(rest, { booleans: ['force'] })
       const root = findRoot()
-      const r = run.startRun(root, { task: positionals.join(' '), session: options.session, force: Boolean(options.force) })
+      // A long request comes on stdin, where a heredoc keeps the shell from expanding it.
+      const task = positionals.length || process.stdin.isTTY ? positionals.join(' ') : await readStdin()
+      const r = run.startRun(root, { task, session: options.session, force: Boolean(options.force) })
       return answer(r, [`state: ${stateDir(root)}`])
     }
     case 'status':
-      return answer(run.requireRun(findRoot()))
+      return answer(run.requireRun(findRoot()), [], { task: true })
     case 'phase': {
       const { positionals, options } = parseArgs(rest, { booleans: ['force'] })
       const root = findRoot()
@@ -154,7 +157,7 @@ async function dispatch(argv) {
     case 'resume': {
       const { options } = parseArgs(rest)
       const root = findRoot()
-      return answer(run.resumeRun(root, run.requireRun(root), { session: options.session }))
+      return answer(run.resumeRun(root, run.requireRun(root), { session: options.session }), [], { task: true })
     }
     case 'stop': {
       const { options } = parseArgs(rest)

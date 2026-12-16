@@ -14,7 +14,7 @@ Arguments: `$ARGUMENTS` (empty when the user asked in plain words; the request i
 
 - `status` or `stop`: run that `cruise` command, report its output, stop.
 - `resume`: run `cruise resume --session ${CLAUDE_SESSION_ID}`, read `.cruise/plan.md`, continue from the phase it prints.
-- A request: `cruise start --session ${CLAUDE_SESSION_ID} "<the request in full>"`. If it reports an existing run, pick `cruise resume --session ${CLAUDE_SESSION_ID}` or `cruise start --force ...`.
+- A request: `cruise start --session ${CLAUDE_SESSION_ID} <<'EOF'`, then the request verbatim, then `EOF`. If it reports an existing run, pick `cruise resume --session ${CLAUDE_SESSION_ID}` or `cruise start --force ...`.
 
 ## Phases
 
@@ -22,14 +22,14 @@ Move with `cruise phase <name>`: plan → build → verify → review → done. 
 
 ### plan
 
-1. Spawn `cruise:navigator` with the request and the constraints the user gave. It reads the codebase and writes `.cruise/plan.md`: goal, assumptions, verification commands, tasks. Small request (at most 2 tasks and 3 files, obvious approach): skip the navigator and write the plan yourself in the shape `${CLAUDE_PLUGIN_ROOT}/agents/navigator.md` describes.
-2. Read the plan. Every part of the request must map to a task, and no assumption may contradict what the user said; fix gaps by editing the plan yourself. No second planning agent.
+1. Read the code the request touches and write `.cruise/plan.md` yourself: `# Plan: <title>`, `## Goal` (one paragraph), `## Assumptions` (one bullet per guess where the request was silent, with the alternative rejected; `[veto?]` first when the user might want the other choice), `## Verification` (`- build|lint|test: <command or none>`), `## Tasks` (`- [ ] T1: <title>` lines). More code than a few reads can cover: spawn `cruise:navigator` with the request and the user's constraints instead, and read its plan, not the code.
+2. Check the plan. Every part of the request must map to a task, and no assumption may contradict what the user said; fix gaps by editing the plan yourself. No second planning agent.
 3. `cruise plan import`, then `cruise phase build`.
 
 ### build
 
-- One `cruise:builder` per task (sonnet; pass `model: "opus"` when the plan marks the task hard). Its prompt is the task's block from the plan, verbatim, plus the plan's test command. Launch independent tasks in parallel in one message; dependent ones after their prerequisites finish.
-- A task touching at most 2 files you already have in context: do it yourself.
+- Build the tasks yourself, in order.
+- Three or more independent tasks, or one that writes several hundred lines: give each to a `cruise:builder`, all in one message. Its prompt is the task's files, what to do, and its done-when check (the task's block, verbatim, when the navigator wrote the plan), plus the plan's test command. Tasks marked hard and tasks that depend on unfinished ones stay with you.
 - After each result: `cruise task done <id...>`. A blocker: `cruise task block <id> --reason "..."`, then fix it, re-plan it, or `cruise task skip <id> --reason "..."`. Trust the builder's summary; do not re-read its files unless verify fails.
 - All tasks resolved: `cruise phase verify`.
 
@@ -41,7 +41,7 @@ Move with `cruise phase <name>`: plan → build → verify → review → done. 
 
 ### review
 
-1. Spawn one `cruise:reviewer` with the plan path and the changed files (`git status --short`, plus files created outside git). It returns `verdict: pass` or `verdict: fail (n blocking)` with findings rated blocking or minor.
+1. Spawn one `cruise:reviewer` with the absolute paths of `.cruise/run.json` and the plan, and the changed files (`git status --short`, plus files created outside git). It returns `verdict: pass` or `verdict: fail (n blocking)` with findings rated blocking or minor.
 2. Blocking findings: fix them (builder or yourself), re-run the verification commands, `cruise review fail "<n> blocking"`, then re-review only the fixed items. The CLI pauses after 2 failed rounds.
 3. `verdict: pass`: `cruise review pass`, then `cruise phase done`.
 
