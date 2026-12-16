@@ -42,7 +42,7 @@ const models = r =>
     .map(([name, m]) => `${name.replace(/^claude-/, '')} $${m.costUSD.toFixed(2)}`)
     .join(', ')
 const row = cells => `| ${cells.join(' | ')} |`
-const order = ['bare', 'hint', 'cruise', 'omc']
+const order = ['bare', 'hint', 'cruise', 'cruise-v2', 'omc', 'bare-sonnet', 'cruise-v2-sonnet', 'bare-haiku', 'cruise-haiku', 'cruise-v2-haiku']
 const rank = r => {
   const i = order.indexOf(r.label)
   return i < 0 ? order.length : i
