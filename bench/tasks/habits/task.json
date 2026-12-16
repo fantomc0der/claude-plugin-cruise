@@ -1,0 +1,1 @@
+{ "title": "Daily habit tracker CLI with streaks", "mode": "greenfield", "ownTests": "npm test" }

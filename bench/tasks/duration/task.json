@@ -1,0 +1,1 @@
+{ "title": "Add parseDuration, the inverse of formatDuration", "mode": "existing", "ownTests": "npm test" }
