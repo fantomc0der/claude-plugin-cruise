@@ -22,7 +22,7 @@ Move with `cruise phase <name>`: plan → build → verify → review → done. 
 
 ### plan
 
-1. Read the code the request touches and write `.cruise/plan.md` yourself: `# Plan: <title>`, `## Goal` (one paragraph), `## Assumptions` (one bullet per guess where the request was silent, with the alternative rejected; `[veto?]` first when the user might want the other choice), `## Verification` (`- build|lint|test: <command or none>`), `## Tasks` (`- [ ] T1: <title>` lines). More code than a few reads can cover: spawn `cruise:navigator` with the request and the user's constraints instead, and read its plan, not the code.
+1. Read the code the request touches and write `.cruise/plan.md` yourself: `# Plan: <title>`, `## Goal` (one paragraph), `## Assumptions` (one bullet per guess where the request was silent, with the alternative rejected; `[veto?]` first when the user might want the other choice), `## Verification` (`- build|lint|test: <command or none>`), `## Tasks` (`- [ ] T1: <title>` lines, each with `  - done when:` the tests that prove it, naming the edge and hostile inputs). More code than a few reads can cover: spawn `cruise:navigator` with the request and the user's constraints instead, and read its plan, not the code.
 2. Check the plan. Every part of the request must map to a task, and no assumption may contradict what the user said; fix gaps by editing the plan yourself. No second planning agent.
 3. `cruise plan import`, then `cruise phase build`.
 
