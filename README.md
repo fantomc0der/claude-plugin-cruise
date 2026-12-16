@@ -2,16 +2,16 @@
 
 Autonomous plan, build, verify, review runs for Claude Code that stay lean on tokens.
 
-cruise is a Claude Code plugin. Give it a feature or a product idea and it plans the work, builds it with one small agent per task, runs the project's checks until they pass, has the result reviewed once, and reports back, without you steering each step. A Stop hook keeps the run going whenever the model would otherwise end its turn, so a run finishes on its own or pauses with a question for you. It does what oh-my-claudecode's autopilot does, with a prompt surface about a tenth the size: one short skill, three agents under 25 lines each, a settings hook that reads a state file instead of the transcript, and no per-tool-call hooks. `docs/design.md` has the numbers.
+cruise is a Claude Code plugin. Give it a feature or a product idea and it plans the work, builds it (handing large independent tasks to small agents), runs the project's checks until they pass, has the result reviewed once, and reports back, without you steering each step. A Stop hook keeps the run going whenever the model would otherwise end its turn, so a run finishes on its own or pauses with a question for you. It does what oh-my-claudecode's autopilot does, with a prompt surface about a tenth the size: one short skill, three agents under 25 lines each, a settings hook that reads a state file instead of the transcript, and no per-tool-call hooks. `docs/design.md` has the design and `docs/benchmark.md` has what it costs and what it buys, measured against a plain prompt and against autopilot.
 
 ```text
 > /cruise Add CSV export to the reports page, with a unit test for the formatter
 
 ● cruise start --session … "Add CSV export …"      ⚠ cruise: plan · tasks 0/0
-● navigator writes .cruise/plan.md (4 tasks)
+● the lead reads the code and writes .cruise/plan.md (4 tasks)
 ● cruise plan import; cruise phase build            ⚠ cruise: build · tasks 0/4
-● builder T1, builder T2 (parallel) … cruise task done 1 2
-● builder T3, T4 … cruise task done 3 4             ⚠ cruise: build · tasks 4/4
+● T1, T2 … cruise task done 1 2
+● T3, T4 … cruise task done 3 4                      ⚠ cruise: build · tasks 4/4
 ● npm test … cruise verify pass; cruise phase review ⚠ cruise: review · tasks 4/4
 ● reviewer: verdict: pass, 1 minor
 ● cruise review pass; cruise phase done
@@ -46,10 +46,10 @@ Ask in plain words, or use the skill directly:
 
 | Phase | Who | What happens | Moves on when |
 | :- | :- | :- | :- |
-| plan | `cruise:navigator` (Opus, read-only), or the lead for a small request | Reads the codebase, writes `.cruise/plan.md`: goal, assumptions, verification commands, tasks with files and a done-when check | The lead has checked the plan against the request and imported the tasks |
-| build | One `cruise:builder` (Sonnet) per task, in parallel when independent; the lead does tiny tasks itself | Each builder changes only its task's files, runs the task's check, and reports in under 120 words | Every task is done, or skipped with a reason |
+| plan | The lead, or `cruise:navigator` (Opus, read-only) when the code is too much for the lead to read | Reads the code, writes `.cruise/plan.md`: goal, assumptions, verification commands, tasks | The lead has checked the plan against the request and imported the tasks |
+| build | The lead; three or more independent tasks, or one that writes several hundred lines, go to one `cruise:builder` (Sonnet) each, in parallel | Each builder changes only its task's files, runs the task's check, and reports in under 120 words | Every task is done, or skipped with a reason |
 | verify | The lead | Runs the plan's build, lint, and test commands; fixes failures itself or with one builder | The checks pass. After 5 cycles, or the same error 3 times, the run pauses |
-| review | One `cruise:reviewer` (Opus, read-only) | One pass for completeness against the plan, correctness, security on new inputs, and tests; findings rated blocking or minor | No blocking findings. After 2 failed rounds, the run pauses |
+| review | One `cruise:reviewer` (Opus, read-only) | One pass for completeness against the request and the plan, correctness, security on new inputs, and tests; findings rated blocking or minor | No blocking findings. After 2 failed rounds, the run pauses |
 | done | The lead | Reports: assumptions you may want to veto, what was built, how it was verified, open minor findings | The turn ends |
 
 A question for you pauses the run; your answer resumes it. Say "stop" at any time, or use `/helm stop`.
@@ -74,7 +74,7 @@ The mod only draws. The run works the same without it, including in `claude -p`.
 The model drives the run through `cruise`, which is on the Bash tool's PATH while the plugin is enabled. You can use it too, from a shell in the project:
 
 ```text
-cruise start "<task>" [--session ID] [--force]
+cruise start "<task>" [--session ID] [--force]     (or the task on stdin)
 cruise status [--json]
 cruise phase plan|build|verify|review|done [--force --reason "..."]
 cruise plan import [path]
@@ -109,7 +109,7 @@ The Stop hook continues the conversation in print mode too. The turn and budget 
 
 ## How it keeps going
 
-The model ends a turn; Claude Code fires the Stop hook; `cruise hook stop` reads `.cruise/run.json`. If the run is active, bound to this session, and not done, the hook answers with three lines (the run's summary, the next step for its phase, how to pause or stop) and the conversation continues. If the model stops three times without changing the state, the run is parked as stalled rather than looping. The hook prints nothing when there is no run, when the run is paused or finished, or when it belongs to another session. Two more hooks add one line each: on a prompt during a run (how the message relates to the run) and at session start when a run is unfinished (how to resume it).
+The model ends a turn; Claude Code fires the Stop hook; `cruise hook stop` reads `.cruise/run.json`. If the run is active, bound to this session, and not done, the hook answers with three lines (the run's summary, the next step for its phase, how to pause or stop) and the conversation continues. If the model stops three times without changing the state, the run is parked as stalled rather than looping. The hook prints nothing when there is no run, when the run is paused or finished, when it belongs to another session, or while a subagent is still working in the background (its report wakes the session). Two more hooks add one line each: on a prompt during a run (how the message relates to the run) and at session start when a run is unfinished (how to resume it).
 
 ## Troubleshooting
 
