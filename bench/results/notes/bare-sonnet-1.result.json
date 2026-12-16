@@ -1,0 +1,188 @@
+{
+  "task": "notes",
+  "arm": "bare",
+  "label": "bare-sonnet",
+  "rep": 1,
+  "model": "claude-sonnet-5-5",
+  "session_id": "cbb92cbe-eb74-4b4d-8e59-3d2cf4fdd8b1",
+  "started_at": "2026-12-16T19:22:37.937Z",
+  "claude_code_version": "2.1.349",
+  "exit": {
+    "code": 0,
+    "timedOut": false
+  },
+  "finished": true,
+  "subtype": "success",
+  "terminal_reason": "completed",
+  "cost_usd": 0.2637738,
+  "duration_ms": 81985,
+  "duration_api_ms": 76806,
+  "num_turns": 5,
+  "segments": 1,
+  "model_usage": {
+    "claude-sonnet-5-5": {
+      "inputTokens": 10,
+      "outputTokens": 12346,
+      "cacheReadInputTokens": 144778,
+      "cacheCreationInputTokens": 31454,
+      "webSearchRequests": 0,
+      "costUSD": 0.2637738,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 3205,
+      "cacheCreationEphemeral5mInputTokens": 0,
+      "cacheCreationEphemeral1hInputTokens": 31454,
+      "canonicalModel": "claude-sonnet-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "subagent_stats": {
+    "spawned": 0,
+    "by_type": {}
+  },
+  "permission_denials": [],
+  "init": {
+    "model": "claude-sonnet-5-5",
+    "plugins": [
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring",
+      "cc-plugin-flag-gate",
+      "cc-plugin-flag",
+      "cc-plugin-verbs"
+    ],
+    "mcp_servers": [],
+    "tools": 31,
+    "skills": 20,
+    "agents": [
+      "claude",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup",
+      "web-fetch"
+    ]
+  },
+  "lead": {
+    "Bash": 4
+  },
+  "sub": {},
+  "lead_api_turns": 5,
+  "cruise_cli_calls": 0,
+  "cruise_only_bash_calls": 0,
+  "spawns": [],
+  "diff": {
+    "commits": 0,
+    "files": 18,
+    "insertions": 364,
+    "deletions": 51,
+    "changed": [
+      {
+        "file": "README.md",
+        "insertions": 8,
+        "deletions": 2
+      },
+      {
+        "file": "src/cli.js",
+        "insertions": 4,
+        "deletions": 2
+      },
+      {
+        "file": "src/exports.js",
+        "insertions": 68,
+        "deletions": 0
+      },
+      {
+        "file": "src/router.js",
+        "insertions": 9,
+        "deletions": 4
+      },
+      {
+        "file": "src/routes/exports.js",
+        "insertions": 40,
+        "deletions": 0
+      },
+      {
+        "file": "src/routes/notes.js",
+        "insertions": 4,
+        "deletions": 3
+      },
+      {
+        "file": "src/search.js",
+        "insertions": 2,
+        "deletions": 2
+      },
+      {
+        "file": "src/serialize.js",
+        "insertions": 3,
+        "deletions": 3
+      },
+      {
+        "file": "src/server.js",
+        "insertions": 9,
+        "deletions": 2
+      },
+      {
+        "file": "src/store.js",
+        "insertions": 10,
+        "deletions": 2
+      },
+      {
+        "file": "src/validate.js",
+        "insertions": 13,
+        "deletions": 7
+      },
+      {
+        "file": "tests/api.test.js",
+        "insertions": 14,
+        "deletions": 14
+      },
+      {
+        "file": "tests/cli.test.js",
+        "insertions": 2,
+        "deletions": 2
+      },
+      {
+        "file": "tests/exports.test.js",
+        "insertions": 97,
+        "deletions": 0
+      },
+      {
+        "file": "tests/helpers.js",
+        "insertions": 1,
+        "deletions": 1
+      },
+      {
+        "file": "tests/rename.test.js",
+        "insertions": 73,
+        "deletions": 0
+      },
+      {
+        "file": "tests/search.test.js",
+        "insertions": 6,
+        "deletions": 6
+      },
+      {
+        "file": "tests/store.test.js",
+        "insertions": 1,
+        "deletions": 1
+      }
+    ]
+  },
+  "dependencies": 0,
+  "hidden": {
+    "passed": 26,
+    "total": 26,
+    "failed": []
+  },
+  "own_tests": {
+    "ran": true,
+    "exit": 0,
+    "tests": 36,
+    "pass": 36,
+    "fail": 0
+  },
+  "cruise": null
+}

@@ -1,0 +1,218 @@
+{
+  "task": "backlog",
+  "arm": "cruise",
+  "label": "cruise-v3",
+  "rep": 1,
+  "model": "claude-opus-5-5",
+  "session_id": "65b046c0-b7ec-48ae-91fb-6a18bd57a9c9",
+  "started_at": "2026-12-16T19:51:17.387Z",
+  "claude_code_version": "2.1.349",
+  "exit": {
+    "code": 0,
+    "timedOut": false
+  },
+  "finished": true,
+  "subtype": "success",
+  "terminal_reason": "completed",
+  "cost_usd": 1.3183996000000002,
+  "duration_ms": 249555,
+  "duration_api_ms": 233795,
+  "num_turns": 8,
+  "segments": 1,
+  "model_usage": {
+    "claude-opus-5-5": {
+      "inputTokens": 22,
+      "outputTokens": 29983,
+      "cacheReadInputTokens": 460053,
+      "cacheCreationInputTokens": 93254,
+      "webSearchRequests": 0,
+      "costUSD": 1.3183996000000002,
+      "contextWindow": 1000000,
+      "maxOutputTokens": 128000,
+      "thinkingTokens": 7087,
+      "cacheCreationEphemeral5mInputTokens": 39797,
+      "cacheCreationEphemeral1hInputTokens": 53457,
+      "canonicalModel": "claude-opus-5-5",
+      "provider": "firstParty",
+      "costBasis": "list"
+    }
+  },
+  "subagent_stats": {
+    "spawned": 1,
+    "by_type": {
+      "cruise:reviewer": 1
+    }
+  },
+  "permission_denials": [],
+  "init": {
+    "model": "claude-opus-5-5",
+    "plugins": [
+      "cruise",
+      "cc-plugin-agents-md",
+      "cc-plugin-telemetry",
+      "cc-plugin-privacy",
+      "cc-plugin-plugin-authoring",
+      "cc-plugin-flag-gate",
+      "cc-plugin-flag",
+      "cc-plugin-verbs"
+    ],
+    "mcp_servers": [],
+    "tools": 31,
+    "skills": 21,
+    "agents": [
+      "claude",
+      "cruise:builder",
+      "cruise:navigator",
+      "cruise:reviewer",
+      "Explore",
+      "general-purpose",
+      "Plan",
+      "statusline-setup",
+      "web-fetch"
+    ]
+  },
+  "lead": {
+    "Bash": 6,
+    "Agent": 1
+  },
+  "sub": {
+    "Bash": 5
+  },
+  "lead_api_turns": 8,
+  "cruise_cli_calls": 9,
+  "cruise_only_bash_calls": 0,
+  "spawns": [
+    {
+      "type": "cruise:reviewer",
+      "model": "claude-opus-5-5",
+      "by": "lead",
+      "prompt_chars": 668,
+      "status": "completed",
+      "total_tokens": 48981,
+      "tool_uses": 5,
+      "duration_ms": 20246,
+      "reply_chars": 432
+    }
+  ],
+  "diff": {
+    "commits": 0,
+    "files": 18,
+    "insertions": 746,
+    "deletions": 62,
+    "changed": [
+      {
+        "file": "README.md",
+        "insertions": 23,
+        "deletions": 7
+      },
+      {
+        "file": "src/cli.js",
+        "insertions": 42,
+        "deletions": 8
+      },
+      {
+        "file": "src/csv.js",
+        "insertions": 18,
+        "deletions": 0
+      },
+      {
+        "file": "src/http.js",
+        "insertions": 7,
+        "deletions": 6
+      },
+      {
+        "file": "src/router.js",
+        "insertions": 4,
+        "deletions": 2
+      },
+      {
+        "file": "src/routes/notes.js",
+        "insertions": 30,
+        "deletions": 16
+      },
+      {
+        "file": "src/routes/reports.js",
+        "insertions": 18,
+        "deletions": 0
+      },
+      {
+        "file": "src/search.js",
+        "insertions": 12,
+        "deletions": 2
+      },
+      {
+        "file": "src/serialize.js",
+        "insertions": 12,
+        "deletions": 1
+      },
+      {
+        "file": "src/server.js",
+        "insertions": 3,
+        "deletions": 0
+      },
+      {
+        "file": "src/store.js",
+        "insertions": 69,
+        "deletions": 16
+      },
+      {
+        "file": "src/tags.js",
+        "insertions": 24,
+        "deletions": 0
+      },
+      {
+        "file": "src/validate.js",
+        "insertions": 59,
+        "deletions": 1
+      },
+      {
+        "file": "tests/cli.test.js",
+        "insertions": 84,
+        "deletions": 1
+      },
+      {
+        "file": "tests/helpers.js",
+        "insertions": 9,
+        "deletions": 2
+      },
+      {
+        "file": "tests/lifecycle.test.js",
+        "insertions": 111,
+        "deletions": 0
+      },
+      {
+        "file": "tests/list.test.js",
+        "insertions": 82,
+        "deletions": 0
+      },
+      {
+        "file": "tests/reports.test.js",
+        "insertions": 139,
+        "deletions": 0
+      }
+    ]
+  },
+  "dependencies": 0,
+  "hidden": {
+    "passed": 52,
+    "total": 52,
+    "failed": []
+  },
+  "own_tests": {
+    "ran": true,
+    "exit": 0,
+    "tests": 49,
+    "pass": 49,
+    "fail": 0
+  },
+  "cruise": {
+    "status": "done",
+    "phase": "done",
+    "tasks": 5,
+    "verify_cycles": 1,
+    "review_rounds": 1,
+    "nudges": 0,
+    "forced": 0,
+    "pauses": 0
+  }
+}

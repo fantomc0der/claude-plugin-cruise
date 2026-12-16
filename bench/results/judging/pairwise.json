@@ -1,0 +1,122 @@
+[
+  {
+    "task": "duration",
+    "rep": 1,
+    "shown_as": {
+      "A": "hint-1",
+      "B": "cruise-v2-1"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "duration",
+    "rep": 2,
+    "shown_as": {
+      "A": "cruise-v2-2",
+      "B": "hint-2"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "duration",
+    "rep": 1,
+    "shown_as": {
+      "A": "cruise-v2-1",
+      "B": "hint-1"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "duration",
+    "rep": 2,
+    "shown_as": {
+      "A": "hint-2",
+      "B": "cruise-v2-2"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "habits",
+    "rep": 1,
+    "shown_as": {
+      "A": "hint-1",
+      "B": "cruise-v2-1"
+    },
+    "picked": "A",
+    "preferred": "hint"
+  },
+  {
+    "task": "habits",
+    "rep": 2,
+    "shown_as": {
+      "A": "cruise-v2-2",
+      "B": "hint-2"
+    },
+    "picked": "B",
+    "preferred": "hint"
+  },
+  {
+    "task": "habits",
+    "rep": 1,
+    "shown_as": {
+      "A": "cruise-v2-1",
+      "B": "hint-1"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "habits",
+    "rep": 2,
+    "shown_as": {
+      "A": "hint-2",
+      "B": "cruise-v2-2"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "notes",
+    "rep": 1,
+    "shown_as": {
+      "A": "hint-1",
+      "B": "cruise-v2-1"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "notes",
+    "rep": 2,
+    "shown_as": {
+      "A": "cruise-v2-2",
+      "B": "hint-2"
+    },
+    "picked": "B",
+    "preferred": "hint"
+  },
+  {
+    "task": "notes",
+    "rep": 1,
+    "shown_as": {
+      "A": "cruise-v2-1",
+      "B": "hint-1"
+    },
+    "picked": "neither",
+    "preferred": "neither"
+  },
+  {
+    "task": "notes",
+    "rep": 2,
+    "shown_as": {
+      "A": "hint-2",
+      "B": "cruise-v2-2"
+    },
+    "picked": "A",
+    "preferred": "hint"
+  }
+]

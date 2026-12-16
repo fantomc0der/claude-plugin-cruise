@@ -1,6 +1,6 @@
 # Benchmark
 
-A small harness that runs the same request through different setups (a plain prompt, a plain prompt with one sentence of advice, cruise, oh-my-claudecode's autopilot) in headless Claude Code sessions, and measures what each one cost and what it produced. `PREREGISTRATION.md` is the plan written before the first run, `JUDGING.md` the judging rules written before the first judge, and `docs/benchmark.md` the results. Nothing here ships with the plugin.
+A small harness that runs the same request through different setups (a plain prompt, a plain prompt with one sentence of advice, cruise, oh-my-claudecode's autopilot) in headless Claude Code sessions, and measures what each one cost and what it produced. `PREREGISTRATION.md` is the plan written before the first run, `JUDGING.md` the judging rules written before the first judge, `ADDENDUM.md` what was added along the way (each part written before its runs), and `docs/benchmark.md` the results. Nothing here ships with the plugin.
 
 ## Layout
 
@@ -15,7 +15,7 @@ A small harness that runs the same request through different setups (a plain pro
 | `rescore.mjs` | Re-runs the hidden cases against every finished run |
 | `report.mjs` | Tables from every run's `result.json`; `--save` copies the per-run records |
 | `judge-pack.mjs` | Diffs under random codes for blind judging, with the key kept outside the pack |
-| `results/` | The per-run records behind `docs/benchmark.md` |
+| `results/` | The per-run records behind `docs/benchmark.md`, the full report, and the judges' scores with the key that decodes them |
 
 ## Running it
 
