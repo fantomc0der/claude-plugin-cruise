@@ -23,3 +23,14 @@ The optimized cruise (`cruise-v2`) was also shaped by the three planned tasks, s
 3. `cruise-v2` costs at most 1.5 times what `bare` does, and less than `cruise`.
 
 A gap of three or more hidden cases between two arms would be worth a second run of both before anything is said about it.
+
+# Second addendum, written before the `cruise-v3` runs
+
+The blind judge ranked both `notes` runs of cruise as on `main` at the top and both `cruise-v2` runs at the bottom, and one `cruise-v2` run shipped a defect on a hostile input that its reviewer did not report (`docs/benchmark.md`). The navigator's plans on `main` list, per task, the tests that prove it, hostile inputs included; the plan the lead writes in `cruise-v2` has task titles only. `cruise-v3` is `cruise-v2` plus one clause in the skill: each task in the lead's plan carries a `done when:` line naming the tests that prove it, with the edge and hostile inputs.
+
+It runs twice on `notes` and `habits` and once on `backlog`. Two runs cannot show that the clause helps: the hidden suites are at the ceiling and the judge's scores move by a point between runs of one arm. The runs check only that it does no harm:
+
+1. Every hidden suite still passes in full.
+2. `cruise-v3` costs at most 15% more than `cruise-v2` on each task.
+
+If either fails, the clause is not shipped. If both hold, it ships as a guard whose benefit is not measured.
