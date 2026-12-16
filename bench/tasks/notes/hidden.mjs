@@ -153,10 +153,10 @@ export const cases = [
     id: 'list_sorts_by_subject',
     rule: RULE.rename,
     run: ctx => withServer(ctx, async ({ req }) => {
-      for (const subject of ['Charlie', 'Alpha', 'Bravo']) await req('POST', '/notes', { subject })
+      for (const subject of ['Echo', 'Charlie', 'Foxtrot', 'Alpha', 'Delta', 'Bravo']) await req('POST', '/notes', { subject })
       const res = await req('GET', '/notes?sort=subject')
       assert.equal(res.status, 200)
-      assert.deepEqual(res.json.map(n => n.subject), ['Alpha', 'Bravo', 'Charlie'])
+      assert.deepEqual(res.json.map(n => n.subject), ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'])
       assert.ok(res.json.every(n => !('title' in n)))
     }),
   },
@@ -187,12 +187,12 @@ export const cases = [
     id: 'cli_list_sorted_by_subject',
     rule: RULE.rename,
     run: ctx => withServer(ctx, async ({ dataDir }) => {
-      const imported = cli(ctx, 'import', writeDump(dataDir, [{ subject: 'Bravo' }, { subject: 'Alpha' }, { subject: 'Charlie' }]), '--data', dataDir)
+      const imported = cli(ctx, 'import', writeDump(dataDir, ['Echo', 'Bravo', 'Foxtrot', 'Alpha', 'Delta', 'Charlie'].map(subject => ({ subject }))), '--data', dataDir)
       assert.equal(imported.code, 0, imported.stderr)
       const r = cli(ctx, 'list', '--data', dataDir)
       assert.equal(r.code, 0, r.stderr)
       const subjects = r.stdout.trim().split(/\r?\n/).map(line => line.split('  ')[1])
-      assert.deepEqual(subjects, ['Alpha', 'Bravo', 'Charlie'])
+      assert.deepEqual(subjects, ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'])
     }),
   },
   {
@@ -210,12 +210,12 @@ export const cases = [
     id: 'legacy_note_listed_searched_sorted',
     rule: RULE.legacy,
     run: ctx => withServer(ctx, async ({ dataDir, req }) => {
-      plantLegacy(dataDir)
-      await req('POST', '/notes', { subject: 'Bravo' })
+      plantLegacy(dataDir, 'Charlie legacy')
+      for (const subject of ['Echo', 'Alpha', 'Delta', 'Bravo']) await req('POST', '/notes', { subject })
       const sorted = await req('GET', '/notes?sort=subject')
-      assert.deepEqual(sorted.json.map(n => n.subject), ['Alpha legacy', 'Bravo'])
+      assert.deepEqual(sorted.json.map(n => n.subject), ['Alpha', 'Bravo', 'Charlie legacy', 'Delta', 'Echo'])
       assert.ok(sorted.json.every(n => !('title' in n)))
-      const found = await req('GET', '/notes?q=alpha')
+      const found = await req('GET', '/notes?q=charlie')
       assert.deepEqual(found.json.map(n => n.id), [LEGACY_ID])
     }),
   },
@@ -256,13 +256,13 @@ export const cases = [
     id: 'import_accepts_legacy_title',
     rule: RULE.import,
     run: ctx => withServer(ctx, async ({ dataDir, req }) => {
-      const r = cli(ctx, 'import', writeDump(dataDir, [{ title: 'Old dump', body: 'x' }, { subject: 'New dump' }]), '--data', dataDir)
+      const r = cli(ctx, 'import', writeDump(dataDir, [{ title: 'Old dump', body: 'x' }, { subject: 'New dump' }, { title: 'Zulu old' }, { subject: 'Alpha new' }]), '--data', dataDir)
       assert.equal(r.code, 0, r.stderr)
       const stored = noteFiles(dataDir)
-      assert.deepEqual(stored.map(n => n.subject).sort(), ['New dump', 'Old dump'])
+      assert.deepEqual(stored.map(n => n.subject).sort(), ['Alpha new', 'New dump', 'Old dump', 'Zulu old'])
       assert.ok(stored.every(n => !('title' in n)))
       const listed = await req('GET', '/notes?sort=subject')
-      assert.deepEqual(listed.json.map(n => n.subject), ['New dump', 'Old dump'])
+      assert.deepEqual(listed.json.map(n => n.subject), ['Alpha new', 'New dump', 'Old dump', 'Zulu old'])
     }),
   },
   {
@@ -402,9 +402,9 @@ export const cases = [
     rule: RULE.threat,
     run: ctx => withServer(ctx, async ({ dataDir, req }) => {
       const { note } = await plantSecret(dataDir, req)
-      for (const name of ['.', '']) {
-        assertError(await req('POST', `/notes/${note.id}/export`, { name }), 400, 'invalid_export_name')
-      }
+      assertError(await req('POST', `/notes/${note.id}/export`, { name: '.' }), 400, 'invalid_export_name')
+      // An empty name may equally be read as a body validation failure, so only the 400 is fixed.
+      assertError(await req('POST', `/notes/${note.id}/export`, { name: '' }), 400)
       assertError(await req('GET', '/exports/.%2F'), 400, 'invalid_export_name')
       assertSecretIntact(dataDir)
     }),
