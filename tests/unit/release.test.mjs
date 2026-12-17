@@ -143,7 +143,8 @@ test('release opens the pull request, turns on auto-merge, waits for it, and rep
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const rt = runtime(dir, {
     ...CLEAN_MAIN,
-    'gh release view': [NOT_FOUND, NOT_FOUND, OUT],
+    'gh release view v0.1.0': OUT,
+    'gh release view v0.1.1': [NOT_FOUND, OUT],
     'gh pr list': '[]',
     'gh pr create': 'https://example.test/pull/9',
     'gh pr view https://example.test/pull/9 --json headRefOid': JSON.stringify({ headRefOid: 'abc123' }),
@@ -165,7 +166,7 @@ test('release opens the pull request, turns on auto-merge, waits for it, and rep
 test('release undoes its branch and files when a check fails before the pull request exists', t => {
   const dir = project()
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view': NOT_FOUND, 'gh pr list': '[]', 'npm test': { code: 1, stderr: '1 failing' } })
+  const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh pr list': '[]', 'npm test': { code: 1, stderr: '1 failing' } })
   assert.throws(() => release('patch', {}, rt), /npm test failed: 1 failing/)
   assert.ok(!existsSync(join(dir, 'changelog', '0.1.1.md')))
   assert.ok(rt.calls.some(c => c.startsWith('git restore --staged --worktree')))
@@ -177,7 +178,7 @@ test('release stops when a check fails on the pull request, and refuses a dirty 
   const dir = project()
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const failing = JSON.stringify({ state: 'OPEN', mergeStateStatus: 'BLOCKED', statusCheckRollup: [{ name: 'check (ubuntu-latest)', status: 'COMPLETED', conclusion: 'FAILURE' }] })
-  const open = { ...CLEAN_MAIN, 'gh release view': NOT_FOUND, 'gh pr list': JSON.stringify([{ url: 'https://example.test/pull/9' }]), 'gh pr view https://example.test/pull/9 --json headRefOid': JSON.stringify({ headRefOid: 'abc123' }), 'gh pr view https://example.test/pull/9 --json state': failing }
+  const open = { ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh pr list': JSON.stringify([{ url: 'https://example.test/pull/9' }]), 'gh pr view https://example.test/pull/9 --json headRefOid': JSON.stringify({ headRefOid: 'abc123' }), 'gh pr view https://example.test/pull/9 --json state': failing }
   assert.throws(() => release('patch', {}, runtime(dir, open)), /check "check \(ubuntu-latest\)" ended FAILURE/)
   assert.throws(() => release('patch', {}, runtime(dir, { ...CLEAN_MAIN, 'git status': ' M README.md' })), /not clean/)
   assert.throws(() => release('patch', {}, runtime(dir, { ...CLEAN_MAIN, 'git branch --show-current': 'feature' })), /switch to main/)
@@ -188,7 +189,8 @@ test('release merges directly once nothing is in the way where auto-merge is not
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const rt = runtime(dir, {
     ...CLEAN_MAIN,
-    'gh release view': [NOT_FOUND, OUT],
+    'gh release view v0.1.0': OUT,
+    'gh release view v0.1.1': [NOT_FOUND, OUT],
     'gh pr list': JSON.stringify([{ url: 'https://example.test/pull/9' }]),
     'gh pr view https://example.test/pull/9 --json headRefOid': JSON.stringify({ headRefOid: 'abc123' }),
     'gh pr merge': args => (args.includes('--auto') ? { code: 1, stderr: 'auto merge is not allowed for this repository' } : ''),
@@ -199,17 +201,37 @@ test('release merges directly once nothing is in the way where auto-merge is not
   assert.ok(!rt.calls.some(c => c.startsWith('git switch -c')))
 })
 
-test('release finishes a version that is cut on main but not published, and does nothing for one that is out', t => {
-  const dir = project({ unreleased: '# Unreleased\n' })
+test('release finishes a version that is cut on main but not published, whatever argument it is given', t => {
+  const dir = project({ unreleased: '# Unreleased\n\n### Added\n\n- Work for the release after this one.\n' })
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const pending = runtime(dir, { ...CLEAN_MAIN, 'gh release view': [NOT_FOUND, OUT] })
-  assert.equal(release('0.1.0', {}, pending), 0)
-  assert.ok(pending.calls.includes('gh workflow run release.yml --ref main'))
-  assert.ok(!pending.calls.some(c => c.startsWith('gh pr')))
+  for (const spec of ['0.1.0', 'patch', 'minor']) {
+    const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view': [NOT_FOUND, OUT] })
+    assert.equal(release(spec, {}, rt), 0)
+    assert.ok(rt.calls.includes('gh release view v0.1.0 --json url,isDraft'), spec)
+    assert.ok(rt.calls.includes('gh workflow run release.yml --ref main'), spec)
+    assert.ok(!rt.calls.some(c => c.startsWith('gh pr') || c.startsWith('git switch -c')), spec)
+    assert.equal(JSON.parse(readFileSync(join(dir, '.claude-plugin', 'plugin.json'), 'utf8')).version, '0.1.0', spec)
+  }
+})
+
+test('release does nothing for the current version once it is out, and cuts the next one when asked', t => {
+  const dir = project()
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
   const out = runtime(dir, { ...CLEAN_MAIN, 'gh release view': OUT })
   assert.equal(release('0.1.0', {}, out), 0)
-  assert.ok(!out.calls.some(c => c.startsWith('gh workflow')))
+  assert.ok(!out.calls.some(c => c.startsWith('gh workflow') || c.startsWith('gh pr')))
   assert.match(out.logs.at(-1), /already published/)
+  const next = runtime(dir, {
+    ...CLEAN_MAIN,
+    'gh release view v0.1.0': OUT,
+    'gh release view v0.1.1': [NOT_FOUND, OUT],
+    'gh pr list': JSON.stringify([{ url: 'https://example.test/pull/9' }]),
+    'gh pr view https://example.test/pull/9 --json headRefOid': JSON.stringify({ headRefOid: 'abc123' }),
+    'gh pr view https://example.test/pull/9 --json state': JSON.stringify({ state: 'MERGED' }),
+  })
+  assert.equal(release('patch', {}, next), 0)
+  assert.ok(!next.calls.some(c => c.startsWith('gh workflow')))
+  assert.equal(next.logs.at(-1), 'published https://example.test/releases/v0.1.1')
 })
 
 test('release --dry-run and --local touch neither git nor GitHub', t => {
