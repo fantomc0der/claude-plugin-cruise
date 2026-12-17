@@ -1,48 +1,33 @@
 name: Release
 
+# Publishes when a release lands on main: the release pull request adds changelog/<version>.md,
+# and this tags the merge commit and creates the GitHub release from that file. It does nothing
+# when the manifests' version is already published, so starting it by hand is always safe.
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
+    paths:
+      - "changelog/[0-9]*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Check the tag against the manifests
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          plugin=$(node -p "require('./.claude-plugin/plugin.json').version")
-          pkg=$(node -p "require('./package.json').version")
-          if [ "$plugin" != "$version" ] || [ "$pkg" != "$version" ]; then
-            echo "::error::Tag $TAG does not match plugin.json ($plugin) and package.json ($pkg)."
-            exit 1
-          fi
-      - name: Extract the changelog section
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          awk -v v="$version" '
-            /^## \[/ { printing = ($0 ~ "^## \[" v "\]") }
-            /^\[[^]]+\]: / { printing = 0 }
-            printing { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "::error::CHANGELOG.md has no section for $version."
-            exit 1
-          fi
-          cat release-notes.md
-      - name: Create the GitHub release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Publish the manifests' version if it is not out yet
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+        run: node scripts/release.mjs publish
