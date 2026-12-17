@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // One benchmark run: copy a task's fixture into a fresh git repository outside this checkout,
-// run one arm headless against it, then measure what it left behind. See bench/README.md.
+// run one arm headless against it, then measure what it left behind. bench.mjs calls this once
+// per cell; see bench/README.md.
 //
-//   node bench/run.mjs --task <name> --arm bare|hint|cruise|omc --rep <n> --runs <dir>
+//   node bench/lib/run.mjs --task <name> --arm bare|hint|cruise|omc --rep <n> --runs <dir>
 //                      [--plugin <dir>] [--label <name>] [--model <id>] [--budget <usd>] [--turns <n>]
 //
 // Writes <runs>/<task>/<label>-<rep>/: work/ (the project), transcript.jsonl (stream-json),
@@ -208,10 +209,10 @@ async function main(argv) {
   const label = opt.label ?? arm
   const model = opt.model ?? 'claude-opus-5-5'
   const spec = ARMS[arm]
-  if (!task || !spec || !opt.runs) throw new Error('usage: node bench/run.mjs --task <name> --arm bare|hint|cruise|omc --rep <n> --runs <dir> [--plugin <dir>] [--label <name>] [--model <id>] [--budget <usd>] [--turns <n>]')
+  if (!task || !spec || !opt.runs) throw new Error('usage: node bench/lib/run.mjs --task <name> --arm bare|hint|cruise|omc --rep <n> --runs <dir> [--plugin <dir>] [--label <name>] [--model <id>] [--budget <usd>] [--turns <n>]')
   if (spec.plugin && !opt.plugin) throw new Error(`arm ${arm} needs --plugin <dir>`)
 
-  const taskDir = join(here, 'tasks', task)
+  const taskDir = join(here, '..', 'tasks', task)
   const meta = JSON.parse(readFileSync(join(taskDir, 'task.json'), 'utf8'))
   const request = readFileSync(join(taskDir, 'request.md'), 'utf8').replace(/\r\n/g, '\n').trim()
   const runDir = resolve(opt.runs, task, `${label}-${rep}`)
@@ -252,7 +253,7 @@ async function main(argv) {
   writeFileSync(join(runDir, 'diff.patch'), diff.patch)
   delete diff.patch
 
-  const check = sh(process.execPath, [join(here, 'lib', 'check.mjs'), task, work], here, { timeout: 600000 })
+  const check = sh(process.execPath, [join(here, 'check.mjs'), task, work], here, { timeout: 600000 })
   let hidden = { total: 0, passed: 0, cases: [], error: (check.stderr || 'no output').slice(0, 400) }
   try {
     hidden = JSON.parse(check.stdout)

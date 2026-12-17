@@ -3,7 +3,7 @@
 // each run's hidden.json and the hidden block of its result.json, so every run is scored
 // against the same version of the suite.
 //
-//   node bench/rescore.mjs --runs <dir>
+//   node bench/bench.mjs rescore --runs <dir>
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -18,7 +18,7 @@ for (const task of readdirSync(runs)) {
     const dir = join(runs, task, cell)
     const file = join(dir, 'result.json')
     if (!existsSync(file)) continue
-    const check = spawnSync(process.execPath, [join(here, 'lib', 'check.mjs'), task, join(dir, 'work')], { encoding: 'utf8', timeout: 600000 })
+    const check = spawnSync(process.execPath, [join(here, 'check.mjs'), task, join(dir, 'work')], { encoding: 'utf8', timeout: 600000 })
     const hidden = JSON.parse(check.stdout)
     const result = JSON.parse(readFileSync(file, 'utf8'))
     const before = `${result.hidden.passed}/${result.hidden.total}`

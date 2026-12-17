@@ -3,9 +3,9 @@
 // pass on the reference solution and at least one fails on the naive solution, and the
 // fixture's own test command passes untouched.
 //
-//   node bench/gate.mjs <task> [<task>...]
+//   node bench/bench.mjs gate [<task>...]      (every task when none is named)
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,21 +14,21 @@ const here = dirname(fileURLToPath(import.meta.url))
 
 function stage(task, overlay) {
   const dir = mkdtempSync(join(tmpdir(), `cruise-gate-${task}-`))
-  const base = join(here, 'tasks', task)
+  const base = join(here, '..', 'tasks', task)
   if (existsSync(join(base, 'fixture'))) cpSync(join(base, 'fixture'), dir, { recursive: true })
   if (overlay) cpSync(join(base, overlay), dir, { recursive: true })
   return dir
 }
 
 function hidden(task, dir) {
-  const r = spawnSync(process.execPath, [join(here, 'lib', 'check.mjs'), task, dir], { encoding: 'utf8', timeout: 300000 })
+  const r = spawnSync(process.execPath, [join(here, 'check.mjs'), task, dir], { encoding: 'utf8', timeout: 300000 })
   if (r.status !== 0) throw new Error(`check.mjs failed for ${task}: ${r.stderr}`)
   return JSON.parse(r.stdout)
 }
 
 let failed = false
-for (const task of process.argv.slice(2)) {
-  const meta = JSON.parse(readFileSync(join(here, 'tasks', task, 'task.json'), 'utf8'))
+for (const task of process.argv.length > 2 ? process.argv.slice(2) : readdirSync(join(here, '..', 'tasks'))) {
+  const meta = JSON.parse(readFileSync(join(here, '..', 'tasks', task, 'task.json'), 'utf8'))
   const dirs = []
   try {
     const ref = stage(task, 'reference')
@@ -44,7 +44,7 @@ for (const task of process.argv.slice(2)) {
     if (!refOk || !naiveOk) failed = true
     if (meta.ownTests) {
       for (const [label, overlay] of [['fixture', null], ['reference', 'reference']]) {
-        if (label === 'fixture' && !existsSync(join(here, 'tasks', task, 'fixture', 'package.json'))) continue
+        if (label === 'fixture' && !existsSync(join(here, '..', 'tasks', task, 'fixture', 'package.json'))) continue
         const dir = stage(task, overlay)
         dirs.push(dir)
         const r = spawnSync(meta.ownTests, { cwd: dir, shell: true, encoding: 'utf8', timeout: 120000 })

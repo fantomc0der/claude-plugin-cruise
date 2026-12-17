@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Collects every result.json under a runs directory into markdown tables on stdout, and with
-// --save <dir> copies each run's result.json and hidden.json there as <task>/<label>-<rep>.*.json.
+// Markdown tables on stdout from every result.json under a runs directory, from a saved data
+// file, or both. --save <file> writes the runs read as one data file, one run per line, without
+// the per-file diff list and the session's init record.
 //
-//   node bench/report.mjs --runs <dir> [--save <dir>]
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+//   node bench/bench.mjs report [--runs <dir>] [--data <file>] [--save <file>]
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const argv = process.argv.slice(2)
@@ -11,26 +12,20 @@ const arg = name => {
   const i = argv.indexOf(`--${name}`)
   return i >= 0 ? argv[i + 1] : undefined
 }
-const runs = resolve(arg('runs') ?? '.')
-const save = arg('save') ? resolve(arg('save')) : null
+if (!arg('runs') && !arg('data')) {
+  console.error('usage: node bench/bench.mjs report [--runs <dir>] [--data <file>] [--save <file>]')
+  process.exit(2)
+}
 
-const results = []
-for (const task of readdirSync(runs)) {
-  const taskDir = join(runs, task)
-  let cells
-  try {
-    cells = readdirSync(taskDir)
-  } catch {
-    continue
-  }
-  for (const cell of cells) {
-    const file = join(taskDir, cell, 'result.json')
-    if (!existsSync(file)) continue
-    results.push(JSON.parse(readFileSync(file, 'utf8')))
-    if (save) {
-      mkdirSync(join(save, task), { recursive: true })
-      copyFileSync(file, join(save, task, `${cell}.result.json`))
-      copyFileSync(join(taskDir, cell, 'hidden.json'), join(save, task, `${cell}.hidden.json`))
+const results = arg('data') ? JSON.parse(readFileSync(resolve(arg('data')), 'utf8')) : []
+if (arg('runs')) {
+  const runs = resolve(arg('runs'))
+  for (const task of readdirSync(runs)) {
+    const taskDir = join(runs, task)
+    if (!statSync(taskDir).isDirectory()) continue
+    for (const cell of readdirSync(taskDir)) {
+      const file = join(taskDir, cell, 'result.json')
+      if (existsSync(file)) results.push(JSON.parse(readFileSync(file, 'utf8')))
     }
   }
 }
@@ -82,4 +77,10 @@ for (const task of tasks) {
     console.log(row([`${r.label} ${r.rep}`, models(r), r.lead_api_turns, spawns || 'none', r.cruise_cli_calls || '', r.cruise ? r.cruise.verify_cycles : '', r.cruise ? r.cruise.review_rounds : '', r.cruise ? r.cruise.nudges : '', r.permission_denials.length || '']))
   }
   console.log('')
+}
+
+if (arg('save')) {
+  const slim = ({ session_id, init, diff, ...r }) => ({ ...r, diff: { commits: diff.commits, files: diff.files, insertions: diff.insertions, deletions: diff.deletions } })
+  const sorted = [...results].sort((a, b) => a.task.localeCompare(b.task) || rank(a) - rank(b) || a.label.localeCompare(b.label) || a.rep - b.rep)
+  writeFileSync(resolve(arg('save')), `[\n${sorted.map(r => JSON.stringify(slim(r))).join(',\n')}\n]\n`)
 }
