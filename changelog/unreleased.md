@@ -1,10 +1,1 @@
 # Unreleased
-
-### Added
-
-- `bin/cruise`, a zero-dependency Node CLI that owns the run state in `.cruise/run.json`: start (the request as an argument or on stdin, stored verbatim), status, phase transitions with guards, plan import from the plan file's task checklist, task status with the checkbox mirrored into the plan, verify and review records with cycle limits and repeated-error detection that pause the run, pause, resume, stop, and a log.
-- The `cruise` skill (`/cruise:cruise`): the lead's playbook for a run in under sixty lines, with an inline mode for small requests. The lead plans and builds by default, and each task in its plan carries a `done when:` line naming the tests that prove it.
-- Three agents that carry only the tools they use: `cruise:navigator` (Opus, plans a codebase the lead cannot read in a few calls), `cruise:builder` (Sonnet, for three or more independent tasks or one that writes several hundred lines), and `cruise:reviewer` (Opus, one combined pass against the request and the plan, rated blocking or minor).
-- The mod (`hooks/register.tsx`): a status line under the prompt that follows the run (phase, tasks, verify and review counters), a toast on each transition, the `/helm` command (`status`, `pane`, `pause`, `resume`, `stop`, `log`) that runs at once without a model turn, and a pane that lists the tasks with resume and stop buttons. Inert when the project has no run or the run belongs to another session.
-- Settings hooks routed through the CLI: a Stop hook that keeps an active run going with a three-line nudge, stays quiet while a background subagent is in flight, and parks a run that makes no progress as stalled; a UserPromptSubmit hook that tells the model how a message relates to the run and ignores background task notifications; and a SessionStart hook that points a fresh session at an unfinished run.
-- A benchmark against a plain prompt and oh-my-claudecode's autopilot on four small tasks (`docs/benchmark.md`). Every arm passed every hidden test; a cruise run cost 1.4 to 1.8 times the plain prompt and between a third and 0.6 of autopilot.
