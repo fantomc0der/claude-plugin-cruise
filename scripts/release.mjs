@@ -7,8 +7,9 @@
 // The first form, run on an up-to-date main, bumps the version in every manifest, moves
 // changelog/unreleased.md into changelog/<version>.md, opens the release pull request, turns
 // on auto-merge, waits for it to land, and waits for the Release workflow to publish. Run
-// again with the same argument, it picks up wherever an interrupted run stopped. --local only
-// writes the files. `publish` is what the Release workflow runs on main: it creates the tag
+// again with the same argument after an interruption, it picks up where that run stopped: an
+// open release pull request is waited on, and a version that merged without being published
+// is published before anything new is cut. --local only writes the files. `publish` is what the Release workflow runs on main: it creates the tag
 // and the GitHub release for the manifests' version when that version has a changelog file
 // and no release yet.
 //
@@ -270,15 +271,14 @@ export function release(spec, { dryRun = false, local = false, date = today() } 
   const state = readState(rt.dir)
   const current = JSON.parse(state.plugin).version
   const cut = state.released.includes(current)
-  // Naming the version main already carries, cut and all, means: finish publishing it.
-  const resume = spec === current && cut
-  const next = resume ? current : bump(current, spec, { allowCurrent: !cut })
-  const tag = `v${next}`
-  const branch = `release/${tag}`
-  rt.log(`${current} -> ${next}${resume ? ' (already on main; finishing the release)' : ''}${dryRun ? ' [dry run]' : ''}`)
 
   if (dryRun || local) {
-    if (resume) return 0
+    if (spec === current && cut) {
+      rt.log(`${current} is already cut on main; without ${dryRun ? '--dry-run' : '--local'} this would finish publishing it`)
+      return 0
+    }
+    const next = bump(current, spec, { allowCurrent: !cut })
+    rt.log(`${current} -> ${next}${dryRun ? ' [dry run]' : ''}`)
     for (const [file, text] of releaseChanges(state, current, next, date)) {
       rt.log(`  ${dryRun ? 'would write' : 'wrote'} ${file}`)
       if (!dryRun) writeFileSync(join(rt.dir, file), text)
@@ -287,23 +287,35 @@ export function release(spec, { dryRun = false, local = false, date = today() } 
   }
 
   preflight(rt)
-  const published = publishedRelease(rt, tag)
-  if (published) {
-    rt.log(`${tag} is already published: ${published}`)
-    return 0
-  }
-  if (resume) {
-    // The Release workflow runs on the merge; starting it again is harmless when it already ran.
-    must(rt, 'gh', ['workflow', 'run', 'release.yml', '--ref', 'main'])
-  } else {
-    const url = openPullRequest(rt, branch) ?? prepare(rt, { current, next, date, branch, tag })
-    try {
-      waitForMerge(rt, url)
-    } finally {
-      rt.run('git', ['switch', 'main'])
+  // A version that is cut on main but not out is finished first, whatever was asked for: an
+  // earlier run stopped after its pull request merged, and bumping again would strand it.
+  if (cut) {
+    const tag = `v${current}`
+    const out = publishedRelease(rt, tag)
+    if (!out) {
+      rt.log(`${current} is on main but not published; finishing it`)
+      // The Release workflow runs on the merge; starting it again is harmless when it already ran.
+      must(rt, 'gh', ['workflow', 'run', 'release.yml', '--ref', 'main'])
+      rt.log(`published ${waitForRelease(rt, tag)}`)
+      return 0
     }
-    syncMain(rt, branch)
+    if (spec === current) {
+      rt.log(`${tag} is already published: ${out}`)
+      return 0
+    }
   }
+
+  const next = bump(current, spec, { allowCurrent: !cut })
+  const tag = `v${next}`
+  const branch = `release/${tag}`
+  rt.log(`${current} -> ${next}`)
+  const url = openPullRequest(rt, branch) ?? prepare(rt, { current, next, date, branch, tag })
+  try {
+    waitForMerge(rt, url)
+  } finally {
+    rt.run('git', ['switch', 'main'])
+  }
+  syncMain(rt, branch)
   rt.log(`published ${waitForRelease(rt, tag)}`)
   return 0
 }
