@@ -1,6 +1,6 @@
 # Benchmark: what a cruise run costs and what it buys
 
-This is the record of one benchmark, run on 2026-12-16 with Claude Code 2.1.349. The plan (`bench/PREREGISTRATION.md`), the judging rules (`bench/JUDGING.md`), and two addenda (`bench/ADDENDUM.md`) were each committed before the runs they govern. The harness is in `bench/`, the per-run records in `bench/results/`.
+This is the record of one benchmark, run on 2026-12-16 with Claude Code 2.1.349. The plan (`bench/results/PREREGISTRATION.md`), the judging rules (`bench/results/JUDGING.md`), and two addenda (`bench/results/ADDENDUM.md`) were each committed before the runs they govern. The harness is in `bench/`, and `bench/results/runs.json` has one line per run.
 
 ## Short answers
 
@@ -256,18 +256,18 @@ Considered and not shipped:
 
 ## Deviations from the plan
 
-- The plan named three tasks. A fourth (`backlog`) and a cheaper-lead probe were added after every arm hit the ceiling, each with its expectations written first (`bench/ADDENDUM.md`).
+- The plan named three tasks. A fourth (`backlog`) and a cheaper-lead probe were added after every arm hit the ceiling, each with its expectations written first (`bench/results/ADDENDUM.md`).
 - `cruise-v2` and `cruise-v3` are labels the plan did not have. The plan allowed for re-running a changed cruise and called it in-sample.
 - Hidden suites were edited after the plan was committed: one `habits` case and one `notes` case were loosened after an independent fairness reading, and four `notes` ordering cases were given more items because the hasty solution passed one of them by chance one time in six. Every run was scored against the final suites. Four `backlog` assertions were loosened the same way before any `backlog` run.
 - CLAUDE.md files and auto-memory were turned off by environment variable after a probe showed `--setting-sources project` alone still loaded the user's global CLAUDE.md.
 - Sessions ran with `--permission-mode acceptEdits` and a tool allowlist, not with permissions bypassed.
 - Autopilot got two runs on `notes` and one on each other task; the plan said one run per task starting with `notes`.
 - Six runs (three `omc`, three Haiku-lead) were killed mid-flight when the shell that launched them was torn down. They were restarted from scratch and the partial transcripts are not counted. The plan allowed repeats only for failures before the first turn; these were failures of the harness, not of an arm.
-- The pairwise judge compared `hint` with `cruise-v2`, not with `cruise` as the plan said (`bench/JUDGING.md` fixed that before judging). The rubric judges were given the starting project and allowed to run code. `backlog` was judged although the addendum did not promise it, and `cruise-v3` was judged only there.
+- The pairwise judge compared `hint` with `cruise-v2`, not with `cruise` as the plan said (`bench/results/JUDGING.md` fixed that before judging). The rubric judges were given the starting project and allowed to run code. `backlog` was judged although the addendum did not promise it, and `cruise-v3` was judged only there.
 - Three Haiku-lead runs on `duration` tested the harness before the benchmark and are not reported.
 
 The 49 runs reported here cost $36.64. Smoke tests, probes, and the six killed runs add an estimated $3 (a killed session writes no cost record), against the $60 cap. The judges ran as subagents of the session that wrote this and are not in that figure.
 
 ## Running it again
 
-`bench/README.md` has the commands. A pass of `bare`, `hint`, and `cruise` over the first three tasks costs about $5 with an Opus lead.
+In a session in this checkout, `/bench` plans a comparison, prices it, runs it, and reads the report; `bench/README.md` has the command behind it. A pass of `bare`, `hint`, and `cruise` over all four tasks costs about $7.50 with an Opus lead.
