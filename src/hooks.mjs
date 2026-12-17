@@ -10,6 +10,14 @@ const ownedBy = (run, sessionId) => !run.session_id || !sessionId || run.session
 
 const rootOf = payload => findRoot(payload.cwd || process.cwd())
 
+// Subagents run in the background and wake the session when they report, so a lead that stops
+// while one is in flight is waiting for it. A background shell is no such promise: a server
+// started for the checks never reports.
+const awaitingAgents = payload => Array.isArray(payload.background_tasks) && payload.background_tasks.some(t => t?.type === 'subagent')
+
+// A finished background task arrives through the prompt hook, as a notification block.
+const isNotification = payload => typeof payload.prompt === 'string' && payload.prompt.trimStart().startsWith('<task-notification>')
+
 export function stopHook(payload, { env = process.env } = {}) {
   const root = rootOf(payload)
   const run = readRun(root)
@@ -17,7 +25,9 @@ export function stopHook(payload, { env = process.env } = {}) {
   if (!run.session_id && payload.session_id) {
     run.session_id = payload.session_id
     log(root, 'claim', { session: payload.session_id })
+    writeRun(root, run, { bump: false })
   }
+  if (awaitingAgents(payload)) return null
   // Progress is a CLI mutation since the last nudge. A model that stops again without one
   // is nudged `max` times, then the run is parked so the loop cannot spend tokens for nothing.
   if (run.nudge.rev === run.rev) run.nudge.count += 1
@@ -45,7 +55,7 @@ export function stopHook(payload, { env = process.env } = {}) {
 export function promptHook(payload) {
   const root = rootOf(payload)
   const run = readRun(root)
-  if (!run || !OPEN.has(run.status) || !ownedBy(run, payload.session_id)) return null
+  if (!run || !OPEN.has(run.status) || !ownedBy(run, payload.session_id) || isNotification(payload)) return null
   let text
   if (run.status === 'paused') text = `cruise run ${run.id} is paused on: ${run.pause_reason}. If this message answers it, run \`cruise resume\` and continue the run from phase ${run.phase}.`
   else if (run.status === 'stalled') text = `cruise run ${run.id} is stalled in phase ${run.phase}. If this message asks to continue, run \`cruise resume\`; to abandon, \`cruise stop\`.`

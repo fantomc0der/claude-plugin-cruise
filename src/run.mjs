@@ -337,14 +337,14 @@ export function nextStep(run) {
   if (run.status === 'done' || run.phase === 'done') return 'done. Report to the user.'
   switch (run.phase) {
     case 'plan':
-      return 'write the plan to .cruise/plan.md (cruise:navigator, or yourself for a small request), run `cruise plan import`, then `cruise phase build`.'
+      return 'write the plan to .cruise/plan.md (yourself, or cruise:navigator when the code is too much to read), run `cruise plan import`, then `cruise phase build`.'
     case 'build': {
       const open = openTasks(run)
       const blocked = run.tasks.filter(t => t.status === 'blocked')
       if (!run.tasks.length) return 'no tasks imported yet: run `cruise plan import`, then build.'
       if (!open.length && blocked.length) return `no open tasks, but ${blocked.map(t => `T${t.id}`).join(', ')} blocked: unblock and finish, or \`cruise task skip <id> --reason "..."\`, then \`cruise phase verify\`.`
       if (!open.length) return 'all tasks are done: run `cruise phase verify`.'
-      return `finish ${open.map(t => `T${t.id}`).join(', ')} (one cruise:builder each, parallel when independent, inline when tiny), mark them with \`cruise task done <id...>\`, then \`cruise phase verify\`.`
+      return `finish ${open.map(t => `T${t.id}`).join(', ')} (yourself, or one cruise:builder each for large independent ones), mark them with \`cruise task done <id...>\`, then \`cruise phase verify\`.`
     }
     case 'verify':
       if (run.verify.last === 'pass') return 'verify passed: run `cruise phase review`.'

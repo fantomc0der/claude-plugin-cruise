@@ -1,0 +1,13 @@
+{
+  "name": "notes-service",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "A small file-backed notes service with an HTTP API and a CLI.",
+  "bin": { "notes": "bin/notes.js" },
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node bin/serve.js",
+    "test": "node --test"
+  }
+}

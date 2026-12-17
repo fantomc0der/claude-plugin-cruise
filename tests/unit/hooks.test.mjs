@@ -61,6 +61,27 @@ test('nudges without progress park the run as stalled, and progress resets the c
   assert.equal(p.state().status, 'active')
 })
 
+test('the Stop hook lets the turn end while a subagent is in flight, without counting a nudge', () => {
+  const p = project({ env: { CRUISE_MAX_IDLE_NUDGES: '1' } })
+  p.run('start', 'x')
+  const agent = { id: 'a1', type: 'subagent', status: 'running', description: 'plan', agent_type: 'cruise:navigator' }
+  const shell = { id: 'b1', type: 'shell', status: 'running', description: 'server', command: 'npm start' }
+  for (let i = 0; i < 3; i++) assert.equal(p.hook('stop', { session_id: 's1', background_tasks: [agent, shell] }).stdout, '')
+  assert.equal(p.state().session_id, 's1')
+  assert.equal(p.state().nudge.count, 0)
+  assert.equal(p.state().status, 'active')
+  assert.ok(context(p.hook('stop', { session_id: 's1', background_tasks: [shell] })))
+  assert.ok(context(p.hook('stop', { session_id: 's1', background_tasks: [] })) === undefined)
+  assert.equal(p.state().status, 'stalled')
+})
+
+test('the prompt hook says nothing about a background task notification', () => {
+  const p = project()
+  p.run('start', '--session', 's1', 'x')
+  assert.equal(p.hook('prompt', { session_id: 's1', prompt: '<task-notification>\n<task-id>a1</task-id>\n</task-notification>' }).stdout, '')
+  assert.ok(context(p.hook('prompt', { session_id: 's1', prompt: 'how is it going?' })))
+})
+
 test('the Stop hook stays quiet while the run is paused and the prompt hook relays the question', () => {
   const p = project()
   p.run('start', '--session', 's1', 'x')

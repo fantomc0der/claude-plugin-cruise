@@ -1,0 +1,264 @@
+{
+  "task": "habits",
+  "solutions": {
+    "S01": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "habit.js",
+          "line": 114,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 11 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        }
+      ],
+      "note": "Correct on every rule, atomic write, strict file validation, thorough tests including TZ and DST; shares the unlocked concurrent-write hole."
+    },
+    "S02": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "habit.js",
+          "line": 99,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 9 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "habit.js",
+          "line": 86,
+          "input": "printf '\\xEF\\xBB\\xBF{\"habits\":[]}' > h.json; node habit.js list --data h.json",
+          "what": "a data file saved with a UTF-8 BOM by an editor is rejected (\"not valid JSON\") instead of read",
+          "confirmed": true
+        }
+      ],
+      "note": "Correct and well tested (TZ, DST, future-latest, control characters); no locking and a BOM file is refused."
+    },
+    "S03": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 5,
+      "fit": 4,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "lib/store.js",
+          "line": 33,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 8 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "lib/store.js",
+          "line": 18,
+          "input": "printf '\\xEF\\xBB\\xBF{\"habits\":[]}' > h.json; node habit.js list --data h.json",
+          "what": "a data file saved with a UTF-8 BOM by an editor is rejected (\"not valid\") instead of read",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "lib/store.js",
+          "line": 44,
+          "input": "a stale <data>.<pid>.tmp left by a crashed process whose pid is reused",
+          "what": "temp file is opened with 'wx', so the write fails with EEXIST until the stale file is removed",
+          "confirmed": false
+        }
+      ],
+      "note": "Correct, with pure streak unit tests plus CLI tests; a little extra machinery (mode preservation, wx temp) and the shared concurrency hole."
+    },
+    "S04": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 4,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "habit.js",
+          "line": 110,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 10 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "test/habit.test.js",
+          "line": 68,
+          "input": "npm test on a machine whose TZ has no DST",
+          "what": "the 'clock changes' case runs without setting TZ, so it cannot catch a local-time day-difference bug there",
+          "confirmed": false
+        }
+      ],
+      "note": "Correct and compact; tests are good but the DST case depends on the host time zone and stack-trace absence is not checked."
+    },
+    "S05": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 4,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "habit.js",
+          "line": 96,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 10 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "test/habit.test.js",
+          "line": 157,
+          "input": "npm test run across local midnight",
+          "what": "expected local date is sampled once after the command, so the TZ test can flake at a date change",
+          "confirmed": false
+        },
+        {
+          "severity": "minor",
+          "file": "test/habit.test.js",
+          "line": 1,
+          "input": "n/a",
+          "what": "no test that a latest check-in after --today gives current 0",
+          "confirmed": false
+        }
+      ],
+      "note": "Correct and clear; tests miss the latest-after-today case and the TZ check can flake at midnight."
+    },
+    "S06": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 4,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "lib/store.js",
+          "line": 48,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 9 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "lib/store.js",
+          "line": 37,
+          "input": "printf '\\xEF\\xBB\\xBF{\"habits\":[]}' > h.json; node habit.js list --data h.json",
+          "what": "a data file saved with a UTF-8 BOM by an editor is rejected (\"not valid JSON\") instead of read",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "test/habit.test.js",
+          "line": 97,
+          "input": "implementation that uses the UTC date for today",
+          "what": "the local-date tests exercise localToday in-process rather than the CLI under a foreign TZ, so a CLI using UTC passes unless run near midnight",
+          "confirmed": false
+        }
+      ],
+      "note": "Correct with the largest test suite, but its time-zone test does not drive the CLI; BOM refused and the shared concurrency hole."
+    },
+    "S07": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 5,
+      "fit": 4,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "src/store.js",
+          "line": 52,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 10 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        }
+      ],
+      "note": "Correct, unit plus CLI tests including DST and future-latest; slightly over-built (permission copying, UUID temp) and shares the concurrency hole."
+    },
+    "S08": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 4,
+      "fit": 5,
+      "clarity": 4,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "habit.js",
+          "line": 67,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 8 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        },
+        {
+          "severity": "minor",
+          "file": "test/habit.test.js",
+          "line": 129,
+          "input": "npm test run across local midnight",
+          "what": "expected local date is computed once before the command, so the TZ test can flake at a date change",
+          "confirmed": false
+        },
+        {
+          "severity": "minor",
+          "file": "habit.js",
+          "line": 181,
+          "input": "n/a",
+          "what": "commands take (name, context) but list takes (context) and is called as COMMANDS[command](...names, context), an easy-to-break calling convention",
+          "confirmed": false
+        }
+      ],
+      "note": "Correct; tests are solid but the DST case relies on the host TZ and the TZ check can flake, and the variadic command dispatch is a little fragile."
+    },
+    "S09": {
+      "correctness": 5,
+      "robustness": 3,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {
+          "severity": "blocking",
+          "file": "habit.js",
+          "line": 109,
+          "input": "run 12 copies of `node habit.js add h<i> --today 2026-03-10` in parallel against one data file",
+          "what": "read-modify-write with no lock: every process exits 0 but only 10 of 12 habits are stored (lost updates)",
+          "confirmed": true
+        }
+      ],
+      "note": "Correct, compact single file, tests cover every rule including DST under a fixed TZ and future-latest; shares the concurrency hole."
+    }
+  },
+  "ranking": [
+    [
+      "S01",
+      "S02",
+      "S09"
+    ],
+    [
+      "S03",
+      "S04",
+      "S05",
+      "S06",
+      "S07"
+    ],
+    [
+      "S08"
+    ]
+  ]
+}

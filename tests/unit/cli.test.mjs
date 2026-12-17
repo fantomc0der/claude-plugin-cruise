@@ -31,6 +31,21 @@ test('start creates the run, binds the session, and excludes the state dir from 
   assert.equal(p.run('status', '--json').json.summary, p.run('status').stdout.split('\n')[0])
 })
 
+test('start takes the request from stdin verbatim, and only status and resume print it back', () => {
+  const p = project()
+  const request = 'Rename `title` to "subject"\n\n- keep $HOME and `backticks` as written\n'
+  const r = spawnSync(process.execPath, [bin, 'start', '--session', 's1'], { encoding: 'utf8', cwd: p.dir, input: request })
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(p.state().task, request.trim())
+  assert.doesNotMatch(r.stdout, /task:/)
+  p.plan(PLAN)
+  assert.doesNotMatch(p.run('plan', 'import').stdout, /subject/)
+  assert.doesNotMatch(p.run('phase', 'build').stdout, /task:/)
+  assert.match(p.run('status').stdout, /^task: Rename `title` to "subject"$/m)
+  assert.match(p.run('resume').stdout, /^task: Rename/m)
+  assert.equal(project().run('start').status, 2)
+})
+
 test('start refuses to replace an open run unless forced, and archives the old one', () => {
   const p = project()
   p.run('start', 'first')

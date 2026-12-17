@@ -1,0 +1,1 @@
+{ "title": "Rename note title to subject and add note exports", "mode": "existing", "ownTests": "npm test" }

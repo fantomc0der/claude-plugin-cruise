@@ -1,0 +1,100 @@
+{
+  "task": "backlog",
+  "solutions": {
+    "S01": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {"severity": "minor", "item": 12, "file": "tests/backlog.test.js", "line": 182, "input": "mutate src/serialize.js csvCell quote test /[\",\\r\\n]/ to /[\",\\n]/, then npm test", "what": "Suite still passes: no test has a cell containing a bare CR, one of the four characters item 12 names.", "confirmed": true}
+      ],
+      "note": "Passes all 149 probe checks (paging, filters, soft delete, versions, history, tags, CSV, HEAD/405, Cache-Control, CLI); per-note write lock; only gap is an untested CR-quoting case."
+    },
+    "S02": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 4,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {"severity": "minor", "item": 12, "file": "tests/backlog.test.js", "line": 184, "input": "mutate src/csv.js cell quote test /[\",\\r\\n]/ to /[\",\\n]/, then npm test", "what": "Suite still passes: bare-CR quoting is not tested.", "confirmed": true},
+        {"severity": "minor", "item": 18, "file": "tests/cli.test.js", "line": 62, "input": "mutate src/cli.js listNotes to print stored notes without toJson, then npm test", "what": "Suite still passes: list --json is only checked on never-patched notes, so a stored note leaking its history would go unnoticed.", "confirmed": true}
+      ],
+      "note": "Behaviour matches the best attempts on every probe, also tolerates an unencoded '+' offset, but has the thinnest suite (all CLI items in one test) with two mutation survivors."
+    },
+    "S03": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {"severity": "minor", "item": 18, "file": "tests/cli.test.js", "line": 76, "input": "mutate src/cli.js listNotes to print stored notes without toJson, then npm test", "what": "Suite still passes: list --json is compared only for unpatched notes, so leaked history would not be caught.", "confirmed": true}
+      ],
+      "note": "Passes every probe check; parameters parsed in one listParams module, routes split cleanly, and the most granular test suite (63 tests)."
+    },
+    "S04": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {"severity": "minor", "item": 8, "file": "src/store.js", "line": 14, "input": "concurrent PATCH /notes/<a> and PATCH /notes/<b>", "what": "One store-wide promise chain serialises writes to unrelated notes too; correct, but it costs throughput where a per-note queue would not.", "confirmed": false}
+      ],
+      "note": "Passes every probe check and its own suite caught all 26 injected mutations, the only attempt to do so; deleted=only uses a dedicated serializer."
+    },
+    "S05": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 4,
+      "defects": [
+        {"severity": "minor", "item": 16, "file": "src/cli.js", "line": 94, "input": "node bin/notes.js import dump.json --data d", "what": "commandArgs returns the import file path as `id` and dispatch is a hand-written if/else chain, which misleads a maintainer.", "confirmed": false},
+        {"severity": "minor", "item": 8, "file": "src/validate.js", "line": 35, "input": "PATCH /notes/<id> {\"version\":1}", "what": "The expected version is returned among the editable fields and read back from `fields` in the store, mixing a precondition into the update payload.", "confirmed": false},
+        {"severity": "minor", "item": 18, "file": "tests/backlog-cli.test.js", "line": 66, "input": "mutate src/cli.js listNotes to print stored notes without toJson, then npm test", "what": "Suite still passes: no patched note is listed with --json.", "confirmed": true},
+        {"severity": "minor", "item": 3, "file": "tests/backlog-api.test.js", "line": 61, "input": "npm test", "what": "Relies on a 20 ms sleep to get distinct createdAt values, a timing assumption.", "confirmed": false}
+      ],
+      "note": "Behaviour is fully correct and the suite is the largest (unit, API and CLI), but the CLI dispatch and the version-in-fields plumbing are less clear than the others."
+    },
+    "S06": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 4,
+      "defects": [
+        {"severity": "minor", "item": 4, "file": "src/store.js", "line": 52, "input": "a new route calling store.get(id) on a soft-deleted note", "what": "store.get returns soft-deleted notes and every caller must remember to check deletedAt, a trap for the next route that forgets.", "confirmed": false},
+        {"severity": "minor", "item": 12, "file": "tests/backlog.test.js", "line": 187, "input": "mutate src/serialize.js csvCell quote test /[\",\\r\\n]/ to /[\",\\n]/, then npm test", "what": "Suite still passes: bare-CR quoting is not tested.", "confirmed": true}
+      ],
+      "note": "Behaviour is correct on every probe, but store.get now returns deleted notes, and soft-delete filtering depends on each caller."
+    },
+    "S07": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 5,
+      "fit": 5,
+      "clarity": 5,
+      "defects": [
+        {"severity": "minor", "item": 12, "file": "tests/backlog.test.js", "line": 191, "input": "mutate src/csv.js toCell quote test /[\",\\r\\n]/ to /[\",\\n]/, then npm test", "what": "Suite still passes: bare-CR quoting is not tested.", "confirmed": true}
+      ],
+      "note": "Passes every probe check with a clean list-query module and per-note lock; only gap is the untested CR case."
+    },
+    "S08": {
+      "correctness": 5,
+      "robustness": 5,
+      "tests": 5,
+      "fit": 4,
+      "clarity": 5,
+      "defects": [
+        {"severity": "minor", "item": null, "file": "src/store.js", "line": 12, "input": "concurrent GET and PATCH on one note on Windows", "what": "Adds a retrying rename for Windows EPERM/EBUSY, which the ticket did not ask for; a sensible hardening, but scope beyond the backlog.", "confirmed": false},
+        {"severity": "minor", "item": 12, "file": "tests/backlog.test.js", "line": 192, "input": "mutate src/csv.js toCell quote test /[\",\\r\\n]/ to /[\",\\n]/, then npm test", "what": "Suite still passes: bare-CR quoting is not tested.", "confirmed": true}
+      ],
+      "note": "Correct on every probe; applies the version default once at read time and adds an unrequested Windows rename retry."
+    }
+  },
+  "ranking": [["S01", "S03", "S04", "S07"], ["S02", "S05", "S06", "S08"]]
+}

@@ -1,0 +1,46 @@
+{
+  "duration": {
+    "S01": "cruise-v2-2",
+    "S02": "omc-1",
+    "S03": "cruise-v2-1",
+    "S04": "cruise-1",
+    "S05": "bare-1",
+    "S06": "cruise-2",
+    "S07": "hint-2",
+    "S08": "bare-2",
+    "S09": "hint-1"
+  },
+  "habits": {
+    "S01": "cruise-v2-2",
+    "S02": "cruise-v2-1",
+    "S03": "hint-2",
+    "S04": "bare-1",
+    "S05": "cruise-1",
+    "S06": "omc-1",
+    "S07": "hint-1",
+    "S08": "cruise-2",
+    "S09": "bare-2"
+  },
+  "notes": {
+    "S01": "hint-2",
+    "S02": "cruise-1",
+    "S03": "omc-1",
+    "S04": "cruise-v2-2",
+    "S05": "omc-2",
+    "S06": "cruise-2",
+    "S07": "bare-2",
+    "S08": "bare-1",
+    "S09": "hint-1",
+    "S10": "cruise-v2-1"
+  },
+  "backlog": {
+    "S01": "bare-2",
+    "S02": "hint-1",
+    "S03": "cruise-v2-2",
+    "S04": "cruise-v3-1",
+    "S05": "cruise-1",
+    "S06": "bare-1",
+    "S07": "cruise-v2-1",
+    "S08": "omc-1"
+  }
+}
