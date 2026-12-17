@@ -55,8 +55,8 @@ jobs:
         if: hashFiles('hooks/hooks.json') != ''
         run: claude plugin test .
 
-  # A change to what ships owes a changelog entry, and a version bump owes its dated
-  # section with an empty Unreleased. The skip-changelog label waives the first rule.
+  # A change to what ships owes an entry in changelog/unreleased.md, and a version bump owes
+  # its own changelog file with no entries left over. The skip-changelog label waives the first rule.
   release-gate:
     name: changelog and version gate
     if: github.event_name == 'pull_request'
