@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-17
+
 ### Added
 
 - Repository scaffold: plugin and marketplace manifests, CI, release workflow, Dependabot, contributor instructions.
@@ -25,4 +27,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - The Stop hook no longer nudges a lead that is waiting for a background subagent. Claude Code runs subagents in the background unless the model asks otherwise, so the hook nudged three times in a few seconds, the lead duplicated the subagent's work, and the run was parked as stalled while the subagent was still working.
 - The prompt hook no longer comments on a background task's completion notice as if the user had sent a message.
 
-[Unreleased]: https://github.com/fantomc0der/claude-plugin-cruise/compare/main...HEAD
+[Unreleased]: https://github.com/fantomc0der/claude-plugin-cruise/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/fantomc0der/claude-plugin-cruise/releases/tag/v0.1.0
