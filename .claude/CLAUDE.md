@@ -16,6 +16,7 @@ cruise is a Claude Code plugin. It bundles a skill (`skills/cruise/`), three age
 - Validate before every commit: `npm run validate` (`claude plugin validate . --strict`).
 - Unit tests: `npm test` (`node --test` over `tests/unit`; the CLI and hooks run against a temporary project directory).
 - Mod tests: `npm run test:mod` (`claude plugin test .`).
+- Benchmark: `/bench`, the project skill in `.claude/skills/bench/`, drives `node bench/bench.mjs` to compare the working tree with `main` or a plain prompt on cost and hidden tests. Runs spend real money, so it prices them and asks first. Neither `bench/` nor the skill ships with the plugin.
 - Type check: `npm run typecheck` (`tsc -p .`) against `types/vendor/claude-code.d.ts`, the engine's own declaration files for `claude-code` and `claude-code-tools` concatenated. Refresh it after a Claude Code bump from `.claude-plugin/types/`, which the engine writes beside the mod on an interactive `claude --plugin-dir .` load (that folder is gitignored), and bump `CLAUDE_CODE_VERSION` in `ci.yml` to match its first line.
 
 ## Conventions
