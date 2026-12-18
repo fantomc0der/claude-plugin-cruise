@@ -10,6 +10,20 @@ node bench/bench.mjs run --tasks notes --arms cruise,cruise@main --reps 2 --dry-
 
 Runs cost real money: about $7.50 for `bare`, `hint`, and `cruise` once over all four tasks with an Opus lead. `--dry-run` prints the runs and an estimate from the earlier runs' costs without starting anything.
 
+## How it works
+
+The benchmark measures how a setup handles a coding request, so each task under `tasks/` is a small practice project plus a request to change it. Nothing in the harness uses those projects as a service: the HTTP endpoints and CLI commands that `tasks/notes` and `tasks/backlog` mention belong to a toy notes app that exists only to be worked on. The four tasks differ in size and shape: `duration` adds one function to a tiny library, `habits` builds a CLI from an empty directory, `notes` renames a field across a small HTTP service and adds two endpoints, and `backlog` is a 20-item ticket against the same service.
+
+A run goes like this:
+
+1. `gate` proves each task can tell good work from bad: the hidden cases all pass with `reference/` laid over the fixture, and some fail with `naive/` laid over it.
+2. For each task, arm, and repetition, `fixture/` is copied into a fresh git repository outside this checkout and committed as the base.
+3. A headless `claude -p` session starts in that directory with `request.md` as its prompt, wrapped as the arm prescribes (plain, with the hint, or behind `/cruise:cruise`), and works until it stops.
+4. The harness measures what the session left behind: cost, turns, and tool calls from its transcript, the diff against the base, the project's own test command, and the task's `hidden.mjs`, which imports the changed project or runs its CLI and asserts the behaviour the request asked for (for `notes`, it starts the server in-process and sends it real HTTP requests).
+5. `report` turns every run's `result.json` into tables that compare the arms.
+
+Hidden cases usually pass for every arm, so they catch failures more than they rank quality. For that, `pack` puts the diffs under random codes, judges score them blind by following `judge.md`, and `scores` decodes the result.
+
 ## Commands
 
 | Command | What it does |
