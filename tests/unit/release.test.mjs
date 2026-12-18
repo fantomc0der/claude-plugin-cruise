@@ -250,23 +250,24 @@ test('release finishes a version that is cut on main but not published, whatever
   const dir = project({ unreleased: '# Unreleased\n\n### Added\n\n- Work for the release after this one.\n' })
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   for (const spec of ['0.1.0', 'patch', 'minor']) {
-    const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view': [NOT_FOUND, OUT] }, { answer: null })
+    const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view': [NOT_FOUND, OUT] })
     assert.equal(release(spec, {}, rt), 0)
     assert.ok(rt.calls.includes('gh release view v0.1.0 --json url,isDraft'), spec)
     assert.ok(rt.calls.includes('gh workflow run release.yml --ref main'), spec)
     assert.ok(!rt.calls.some(c => c.startsWith('gh pr') || c.startsWith('git switch -c')), spec)
     assert.equal(version(dir), '0.1.0', spec)
-    assert.deepEqual(rt.asked, [], spec)
+    assert.equal(rt.asked.length, 1, spec)
   }
 })
 
-test('release does nothing for the current version once it is out, and cuts the next one when asked', t => {
+test('release does nothing for the current version once it is out, without asking, and cuts the next one when asked', t => {
   const dir = project()
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const out = runtime(dir, { ...CLEAN_MAIN, 'gh release view': OUT })
+  const out = runtime(dir, { ...CLEAN_MAIN, 'gh release view': OUT }, { answer: null })
   assert.equal(release('0.1.0', {}, out), 0)
   assert.ok(!out.calls.some(c => c.startsWith('gh workflow') || c.startsWith('gh pr')))
   assert.match(out.logs.at(-1), /already published/)
+  assert.deepEqual(out.asked, [])
   const next = runtime(dir, { ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh release view v0.1.1': [NOT_FOUND, OUT], 'gh pr list': OPEN, ...HEAD, ...viewing({ state: 'MERGED' }) })
   assert.equal(release('patch', {}, next), 0)
   assert.ok(!next.calls.some(c => c.startsWith('gh workflow')))
@@ -290,7 +291,7 @@ test('a real release asks first, and a no, or no terminal to ask on, stops it be
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const replies = () => ({ ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh release view v0.1.1': [NOT_FOUND, OUT], 'gh pr list': '[]', 'gh pr create': PR, ...HEAD, ...viewing({ state: 'MERGED' }) })
   const no = runtime(dir, replies(), { answer: false })
-  assert.throws(() => main(['patch'], no, {}), /stopped at your answer; 0\.1\.1 was not cut/)
+  assert.throws(() => main(['patch'], no, {}), /stopped at your answer; nothing was cut, merged, or published/)
   const nobody = runtime(dir, replies(), { answer: null })
   assert.throws(() => main(['patch'], nobody, {}), /no terminal to ask on.*npm run release -- 0\.1\.1 --yes/)
   for (const rt of [no, nobody]) {
@@ -459,16 +460,56 @@ test('release finishes an open release pull request instead of opening a second 
   const dir = project()
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   for (const spec of ['0.1.1', 'patch', 'minor', '0.3.0', '0.0.1']) {
-    const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh release view v0.1.1': [NOT_FOUND, OUT], 'gh pr list': OPEN, ...HEAD, ...viewing({ state: 'OPEN', mergeStateStatus: 'BLOCKED' }, { state: 'MERGED' }) }, { answer: null })
+    const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh release view v0.1.1': [NOT_FOUND, OUT], 'gh pr list': OPEN, ...HEAD, ...viewing({ state: 'OPEN', mergeStateStatus: 'BLOCKED' }, { state: 'MERGED' }) })
     assert.equal(release(spec, {}, rt), 0, spec)
     assert.deepEqual(visible(rt), [`gh pr merge ${PR} --squash --delete-branch --match-head-commit abc123 --auto`], spec)
     const same = spec === '0.1.1' || spec === 'patch'
     assert.equal(rt.logs.at(same ? -1 : -2), 'published https://example.test/releases/v0.1.1', spec)
     assert.equal(rt.logs[0], same ? `the release pull request for v0.1.1 is open: ${PR}` : `a release pull request for v0.1.1 is already open (${PR}); finishing that release, and nothing is cut for '${spec}'`, spec)
     if (!same) assert.equal(rt.logs.at(-1), `nothing was cut for '${spec}'; ask again now that v0.1.1 is out`, spec)
-    assert.deepEqual(rt.asked, [], spec)
+    assert.equal(rt.asked.length, 1, spec)
     assert.equal(version(dir), '0.1.0', spec)
   }
+})
+
+test('resuming a release asks once before it merges or publishes, and says what it will really do', t => {
+  const dir = project()
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  // What `npm run release minor --local` arrives as, and the version a resumed run would name.
+  const resumed = [
+    {
+      replies: () => ({ ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh release view v0.1.1': [NOT_FOUND, OUT], 'gh pr list': OPEN, ...HEAD, ...viewing({ state: 'MERGED' }) }),
+      finishing: '0.1.1',
+      does: `gh pr merge ${PR} --squash --delete-branch --match-head-commit abc123 --auto`,
+      questions: { '0.1.1': `finish the release of v0.1.1: merge its open pull request (${PR}) and publish it? [y/N] `, minor: `'minor' is not cut while a release pull request for v0.1.1 is open (${PR}). Finish the release of v0.1.1 instead: merge that pull request and publish it? [y/N] ` },
+    },
+    {
+      replies: () => ({ ...CLEAN_MAIN, 'gh release view': [NOT_FOUND, OUT] }),
+      finishing: '0.1.0',
+      does: 'gh workflow run release.yml --ref main',
+      questions: { '0.1.0': 'publish v0.1.0, which is on main but not published? [y/N] ', minor: "'minor' is not cut while 0.1.0 is on main but not published. Publish v0.1.0 instead? [y/N] " },
+    },
+  ]
+  for (const { replies, finishing, does, questions } of resumed) {
+    for (const [spec, question] of Object.entries(questions)) {
+      const no = runtime(dir, replies(), { answer: false })
+      assert.throws(() => main([spec], no, {}), /stopped at your answer; nothing was cut, merged, or published/, spec)
+      const nobody = runtime(dir, replies(), { answer: null })
+      assert.throws(() => main([spec], nobody, {}), e => e.message.includes('there is no terminal to ask on') && e.message.endsWith(`npm run release -- ${finishing} --yes`), spec)
+      for (const rt of [no, nobody]) {
+        assert.deepEqual(rt.asked, [question], spec)
+        assert.deepEqual(visible(rt), [], spec)
+      }
+      const yes = runtime(dir, replies(), { answer: true })
+      assert.equal(main([spec], yes, {}), 0, spec)
+      assert.deepEqual(yes.asked, [question], spec)
+      const flag = runtime(dir, replies(), { answer: null })
+      assert.equal(main([spec, '--yes'], flag, {}), 0, spec)
+      assert.deepEqual(flag.asked, [], spec)
+      for (const rt of [yes, flag]) assert.deepEqual(visible(rt), [does], spec)
+    }
+  }
+  assert.equal(version(dir), '0.1.0')
 })
 
 test('release looks for release pull requests from branches of this repository only', t => {
@@ -490,7 +531,7 @@ test('release refuses to choose between two open release pull requests', t => {
   const two = [pullRequest('0.1.1'), pullRequest('0.2.0', { url: 'https://example.test/pull/10' })]
   const rt = runtime(dir, { ...CLEAN_MAIN, 'gh release view v0.1.0': OUT, 'gh pr list': JSON.stringify(two) })
   assert.throws(() => release('patch', {}, rt), /2 release pull requests are open.*\n  https:\/\/example\.test\/pull\/9 \(release\/v0\.1\.1\)\n  https:\/\/example\.test\/pull\/10 \(release\/v0\.2\.0\)$/)
-  assert.deepEqual(visible(rt), [])
+  assert.deepEqual([...visible(rt), ...rt.asked], [])
 })
 
 test('release stops at once on a draft release instead of waiting for a publish that cannot happen', t => {

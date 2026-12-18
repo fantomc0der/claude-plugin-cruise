@@ -6,10 +6,10 @@
 //
 // The first form, run on main, bumps the version in every manifest, moves
 // changelog/unreleased.md into changelog/<version>.md, opens the release pull request, turns
-// on auto-merge, waits for it to land, and waits for the Release workflow to publish. It asks
-// before it starts (--yes answers for a run with no terminal), --dry-run only prints, and
-// --local only writes the files. An option it does not know is refused, and so is a --dry-run
-// that npm kept for itself because the "--" before the arguments was missing.
+// on auto-merge, waits for it to land, and waits for the Release workflow to publish.
+// --dry-run only prints, and --local only writes the files. An option it does not know is
+// refused, and so is a --dry-run that npm kept for itself because the "--" before the
+// arguments was missing.
 //
 // After an interruption, run it again with the version it was releasing: an open release pull
 // request is waited on, and a version that merged without being published is published,
@@ -17,6 +17,9 @@
 // is fast-forwarded first. What an interruption leaves that may hold work (a release branch
 // with no pull request, a draft release, a pull request in conflict) stops the run with the
 // commands that clear it.
+//
+// Any run that would merge or publish something, a resumed one included, says what it is
+// about to do and asks once first. --yes answers, and a run with no terminal needs it.
 //
 // `publish` is what the Release workflow runs on main: it creates the tag and the GitHub
 // release for the manifests' version when that version has a changelog file and no release
@@ -258,14 +261,15 @@ function refuseLeftovers(rt, { version, tag, branch }) {
   throw new Error([`${branch} is left over without an open pull request: a release run was interrupted, or its pull request was closed. Delete it, then run \`${rerun(version)}\`:`, ...commands.map(c => `  ${c}`)].join('\n'))
 }
 
-// The one question a real release asks, before anything leaves this machine. npm keeps the
-// flags it knows for itself (`npm run release patch --local` arrives here as `patch`), so this
-// is what stops a mistyped preview.
-function confirm(rt, yes, current, next) {
+// The one question a run asks before it merges or publishes anything, whether it cuts a release
+// or finishes one. npm keeps the flags it knows for itself (`npm run release patch --local`
+// arrives here as `patch`), so this is what stops a mistyped preview. `what` says what is about
+// to happen, and `version` is the release it happens to.
+function confirm(rt, yes, what, version) {
   if (yes) return
-  const answer = rt.confirm(`release ${current} -> ${next}: open the pull request, merge it, and publish v${next}? [y/N] `)
-  if (answer === null) throw new Error(`releasing ${current} -> ${next} needs a yes and there is no terminal to ask on; pass --yes after the "--": ${rerun(next)} --yes`)
-  if (!answer) throw new Error(`stopped at your answer; ${next} was not cut`)
+  const answer = rt.confirm(`${what}? [y/N] `)
+  if (answer === null) throw new Error(`this needs a yes, and there is no terminal to ask on: ${what}. To go ahead, pass --yes after the "--": ${rerun(version)} --yes`)
+  if (!answer) throw new Error('stopped at your answer; nothing was cut, merged, or published')
 }
 
 // Branch, write, check, commit, push, open the pull request, and go back to main, so the wait
@@ -403,6 +407,7 @@ export function release(spec, { dryRun = false, local = false, yes = false, date
     dropBranch(rt, `release/${tag}`)
     const out = publishedRelease(rt, tag)
     if (!out) {
+      confirm(rt, yes, spec === current ? `publish ${tag}, which is on main but not published` : `'${spec}' is not cut while ${current} is on main but not published. Publish ${tag} instead`, current)
       rt.log(`${current} is on main but not published; finishing it${spec === current ? '' : `, and nothing new is cut for '${spec}'`}`)
       // The Release workflow runs on the merge; starting it again is harmless when it already ran.
       must(rt, 'gh', ['workflow', 'run', 'release.yml', '--ref', 'main'])
@@ -428,8 +433,9 @@ export function release(spec, { dryRun = false, local = false, yes = false, date
       // An argument that cannot be cut from here does not name the open release either.
     }
     const other = asked !== pr.version
-    rt.log(other ? `a release pull request for ${pr.tag} is already open (${pr.url}); finishing that release, and nothing is cut for '${spec}'` : `the release pull request for ${pr.tag} is open: ${pr.url}`)
     publishedRelease(rt, pr.tag)
+    confirm(rt, yes, other ? `'${spec}' is not cut while a release pull request for ${pr.tag} is open (${pr.url}). Finish the release of ${pr.tag} instead: merge that pull request and publish it` : `finish the release of ${pr.tag}: merge its open pull request (${pr.url}) and publish it`, pr.version)
+    rt.log(other ? `a release pull request for ${pr.tag} is already open (${pr.url}); finishing that release, and nothing is cut for '${spec}'` : `the release pull request for ${pr.tag} is open: ${pr.url}`)
     finish(rt, pr)
     if (other) rt.log(`nothing was cut for '${spec}'; ask again now that ${pr.tag} is out`)
     return 0
@@ -442,7 +448,7 @@ export function release(spec, { dryRun = false, local = false, yes = false, date
   const out = publishedRelease(rt, tag)
   if (out) throw new Error(`${tag} is already published (${out}) although main is at ${current}; pick a version above it`)
   refuseLeftovers(rt, { version: next, tag, branch })
-  confirm(rt, yes, current, next)
+  confirm(rt, yes, `release ${current} -> ${next}: open the pull request, merge it, and publish ${tag}`, next)
   rt.log(`${current} -> ${next}`)
   const url = prepare(rt, { next, branch, tag, changes })
   return finish(rt, { url, branch, version: next, tag })
