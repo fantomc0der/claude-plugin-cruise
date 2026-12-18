@@ -1,8 +1,14 @@
 name: Release
 
 # Publishes when a release lands on main: the release pull request adds changelog/<version>.md,
-# and this tags the merge commit and creates the GitHub release from that file. It does nothing
-# when the manifests' version is already published, so starting it by hand is always safe.
+# and this tags the commit that added it and creates the GitHub release from that file. It does
+# nothing when the manifests' version is already published, and a retry tags that same commit
+# however far main has moved, so starting it by hand is always safe.
+#
+# A retry after main has moved can still fail with "403 Resource not accessible by integration":
+# a release on a commit that no branch or tag points at needs the workflow permission where
+# workflow files are involved, and GITHUB_TOKEN cannot be given it. A maintainer then publishes
+# from an up-to-date checkout of main with their own login: node scripts/release.mjs publish
 on:
   push:
     branches:
@@ -23,7 +29,11 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      # The whole history: publish looks for the commit that added the changelog file, and a
+      # shallow clone reports every file as added by the one commit it has.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: 22
