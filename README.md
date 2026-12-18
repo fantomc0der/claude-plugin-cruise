@@ -120,7 +120,7 @@ The model ends a turn; Claude Code fires the Stop hook; `cruise hook stop` reads
 
 ## Development
 
-`.claude/CLAUDE.md` has the conventions and `docs/design.md` the design. `npm run validate`, `npm test`, `npm run typecheck`, `npm run test:mod`, and `npm run check:release` are what CI runs. Releases are cut with `npm run release -- <major|minor|patch|x.y.z>`, which opens the release pull request; merging it publishes.
+`AGENTS.md` has the conventions and `docs/design.md` the design. `npm run validate`, `npm test`, `npm run typecheck`, `npm run test:mod`, and `npm run check:release` are what CI runs. Releases are cut with `npm run release -- <major|minor|patch|x.y.z>`, which opens the release pull request; merging it publishes.
 
 ## License
 
