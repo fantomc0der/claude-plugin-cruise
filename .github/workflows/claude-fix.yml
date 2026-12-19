@@ -64,9 +64,11 @@ jobs:
           # An allow rule here for those git commands, or for Edit or Write,
           # would give those limits up. The npm and node rules name the checks
           # a fix needs, which keeps `npm run release` and `npm run bench` out
-          # of reach. That holds only because of `--permission-mode acceptEdits`,
-          # which denies every command no rule covers. The action's default,
-          # auto mode, lets a safety review decide those commands instead.
+          # of reach. That holds only because of `--permission-mode acceptEdits`:
+          # a headless run in that mode denies whatever would otherwise ask for
+          # approval, which leaves the listed commands and plain read-only
+          # ones. The action's default, auto mode, lets a safety review decide
+          # those commands instead.
           claude_args: |
             --model claude-sonnet-5
             --fallback-model "claude-opus-5[1m]"
