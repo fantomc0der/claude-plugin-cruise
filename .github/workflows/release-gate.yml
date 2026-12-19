@@ -1,0 +1,52 @@
+name: Release gate
+
+# Holds a pull request to the changelog and version rules in scripts/check-release.mjs. The
+# skip-changelog label waives two of them, so a label change runs the gate again, and it runs
+# here rather than in ci.yml so that a label does not rerun the check matrix.
+#
+# "changelog and version gate" is a required check on main, matched by the job's name:
+# - The job has no `if:`, not even on which label changed, and the trigger has no path filter.
+#   GitHub counts a skipped job as a pass, and waits forever for a workflow that never ran.
+# - There is no concurrency group. Creating a pull request with labels starts several runs on
+#   one commit, and a cancelled one would stay on it as a failure to whatever reads its checks.
+#   GitHub goes by the newest run, and every run reads the labels as they are by then.
+#   A failed run that a label overtook stays listed on the commit, so anything else that reads
+#   the check runs has to take the newest one of each name too.
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - labeled
+      - unlabeled
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  release-gate:
+    name: changelog and version gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      # The labels come from the API because the event's payload is a snapshot: a rerun by hand
+      # replays it, and a label added at creation can be missing from the `opened` event.
+      - name: Check the diff against the base branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          SKIP_CHANGELOG=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq 'if any(.labels[]; .name == "skip-changelog") then "1" else "" end')
+          export SKIP_CHANGELOG
+          echo "SKIP_CHANGELOG=$SKIP_CHANGELOG"
+          node scripts/check-release.mjs --base "$BASE"

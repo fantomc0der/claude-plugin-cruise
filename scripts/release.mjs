@@ -101,7 +101,7 @@ export function setVersion(text, current, next, count = 1) {
   return out
 }
 
-const isEntry = line => /^\s*[-*]\s+\S/.test(line)
+export const isEntry = line => /^\s*[-*]\s+\S/.test(line)
 
 export const hasEntries = text => text.split('\n').some(isEntry)
 
