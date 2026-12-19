@@ -3,9 +3,10 @@ name: Dependabot Auto-Merge
 # GitHub blocks `pull_request_target` on public repositories by default, and a
 # `pull_request` run started by Dependabot gets no repository secrets, so this
 # workflow cannot act on a Dependabot pull request from the pull request's own
-# event. It sweeps every open Dependabot pull request instead, on events that
-# only ever run the default branch's copy of this file: a finished CI run, a
-# push to main, a daily schedule, and a manual dispatch.
+# event. It sweeps every open Dependabot pull request instead: after a finished
+# CI run, on a push to main, and on a daily schedule, which only ever run the
+# default branch's copy of this file, and on a manual dispatch, which runs the
+# copy on the ref it is given and takes write access to the repository.
 #
 # The event payload decides only whether the sweep runs. Every pull request is
 # read back from the API, and nothing from a pull request is checked out or
