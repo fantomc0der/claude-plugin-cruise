@@ -99,7 +99,8 @@ function sweep(prs, { dryRun = false } = {}) {
   const env = { ...process.env, GH_STUB_DIR: dir, GH_TOKEN: 'none', REPO, DRY_RUN: String(dryRun) }
   const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
   env[key] = stubDir + delimiter + (env[key] ?? '')
-  const r = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', scriptFile], { encoding: 'utf8', env })
+  // A step that names no shell runs as `bash -e {0}`.
+  const r = spawnSync('bash', ['-e', scriptFile], { encoding: 'utf8', env })
   const log = join(dir, 'calls.log')
   const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []
   return { status: r.status, out: r.stdout + r.stderr, changes: calls.filter(c => c.startsWith('pr merge') || c.includes('-X PUT')) }
