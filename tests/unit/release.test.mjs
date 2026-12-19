@@ -1,10 +1,10 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { ASK, addToIndex, body, bump, cutUnreleased, main, publish, readState, release, releaseChanges, releaseCommit, releasedVersions, setVersion, tagCommit } from '../../scripts/release.mjs'
 import { checkChangelog, checkDiff, checkManifests, isShipped } from '../../scripts/check-release.mjs'
 
@@ -75,22 +75,61 @@ test('isShipped names what a user of the plugin receives', () => {
   for (const p of ['hooks/register.test.ts', 'tests/unit/cli.test.mjs', 'README.md', 'package.json', '.github/workflows/ci.yml', 'types/vendor/claude-code.d.ts']) assert.ok(!isShipped(p), p)
 })
 
-test('checkDiff wants a changelog entry with shipped changes unless skipped', () => {
-  const base = { baseVersion: '0.1.0', version: '0.1.0', unreleased: UNRELEASED, released: ['0.1.0'] }
-  assert.deepEqual(checkDiff({ ...base, changed: ['README.md'] }), [])
-  assert.deepEqual(checkDiff({ ...base, changed: ['src/cli.mjs', 'changelog/unreleased.md'] }), [])
-  assert.match(checkDiff({ ...base, changed: ['src/cli.mjs'] })[0], /without an entry in changelog\/unreleased\.md/)
-  assert.match(checkDiff({ ...base, changed: ['src/cli.mjs', 'CHANGELOG.md'] })[0], /without an entry/)
-  assert.deepEqual(checkDiff({ ...base, changed: ['src/cli.mjs'], skip: true }), [])
+// A pull request's diff as [status, path] pairs, against a base that has UNRELEASED and 0.1.0.
+const diff = (changes, extra = {}) =>
+  checkDiff({ changes: changes.map(([status, path]) => ({ status, path })), baseVersion: '0.1.0', version: '0.1.0', baseUnreleased: UNRELEASED, unreleased: UNRELEASED, notes: null, released: ['0.1.0'], ...extra })
+const SHIPS = ['M', 'src/cli.mjs']
+
+test('checkDiff wants an entry the base does not have with shipped changes', () => {
+  const NONE = /1 shipped file\(s\) changed without a new or reworded entry in changelog\/unreleased\.md \(src\/cli\.mjs\).*skip-changelog/
+  assert.deepEqual(diff([['M', 'README.md']]), [])
+  assert.deepEqual(diff([SHIPS, ['M', 'changelog/unreleased.md']], { unreleased: `${UNRELEASED}- Another bug.\n` }), [])
+  assert.deepEqual(diff([SHIPS, ['M', 'changelog/unreleased.md']], { unreleased: UNRELEASED.replace('A bug.', 'A bug, and its cause.') }), [])
+  assert.deepEqual(diff([SHIPS, ['A', 'changelog/unreleased.md']], { baseUnreleased: null }), [])
+  assert.match(diff([SHIPS])[0], NONE)
+  assert.match(diff([SHIPS, ['M', 'CHANGELOG.md']])[0], NONE)
+  for (const unreleased of ['# Unreleased\n', '# Unreleased\n\n\n### Fixed\n\n*   A  bug. \r\n', `${UNRELEASED}\nA line that is not an entry.\n`, UNRELEASED.replace('Fixed', 'Changed')]) {
+    const errors = diff([SHIPS, ['M', 'changelog/unreleased.md']], { unreleased })
+    assert.equal(errors.length, 1, unreleased)
+    assert.match(errors[0], NONE)
+  }
 })
 
-test('checkDiff wants a file for the version and no entries left over when the version moves', () => {
-  const changed = ['.claude-plugin/plugin.json', 'package.json', 'package-lock.json', 'changelog/0.1.1.md', 'changelog/unreleased.md', 'CHANGELOG.md']
-  assert.deepEqual(checkDiff({ changed, baseVersion: '0.1.0', version: '0.1.1', unreleased: '# Unreleased\n', released: ['0.1.1', '0.1.0'] }), [])
-  const errors = checkDiff({ changed, baseVersion: '0.1.0', version: '0.1.1', unreleased: UNRELEASED, released: ['0.1.0'] })
+test('checkDiff protects the changelog file of a released version, and only that', () => {
+  for (const status of ['M', 'D', 'T']) {
+    const errors = diff([[status, 'changelog/0.1.0.md']])
+    assert.equal(errors.length, 1, status)
+    assert.match(errors[0], /^changelog\/0\.1\.0\.md is the changelog of a released version and was (modified|deleted or renamed);.*skip-changelog/)
+  }
+  assert.deepEqual(diff([['M', 'changelog/unreleased.md'], ['M', 'CHANGELOG.md'], ['M', 'docs/changelog/0.1.0.md']]), [])
+  // An edit to released notes is no entry either, so a shipped change beside it is two errors.
+  assert.equal(diff([SHIPS, ['M', 'changelog/0.1.0.md']]).length, 2)
+  assert.deepEqual(diff([SHIPS, ['M', 'changelog/0.1.0.md']], { skip: true }), [])
+})
+
+const RELEASE = [['M', '.claude-plugin/plugin.json'], ['M', 'package.json'], ['M', 'package-lock.json'], ['A', 'changelog/0.1.1.md'], ['M', 'changelog/unreleased.md'], ['M', 'CHANGELOG.md']]
+const RELEASED = { version: '0.1.1', unreleased: '# Unreleased\n', notes: '# 0.1.1 - 2026-10-11\n\n### Fixed\n\n- A bug.\n', released: ['0.1.1', '0.1.0'] }
+
+test('checkDiff wants a file for the version and no entries left over when the version moves up', () => {
+  assert.deepEqual(diff(RELEASE, RELEASED), [])
+  const errors = diff(RELEASE.filter(([, path]) => path !== 'changelog/0.1.1.md'), { version: '0.1.1', skip: true })
   assert.equal(errors.length, 2)
   assert.match(errors[0], /there is no changelog\/0\.1\.1\.md/)
   assert.match(errors[1], /still has entries/)
+})
+
+test('checkDiff lets the release file answer for the version bump, not for other shipped changes', () => {
+  assert.match(diff([...RELEASE, SHIPS], RELEASED)[0], /1 shipped file\(s\) changed without a new or reworded entry.*src\/cli\.mjs/)
+  assert.deepEqual(diff([...RELEASE, SHIPS], { ...RELEASED, notes: `${RELEASED.notes}- Another bug.\n` }), [])
+})
+
+test('checkDiff lets skip-changelog through the revert of a release, which puts the entries back', () => {
+  const revert = RELEASE.map(([status, path]) => [status === 'A' ? 'D' : status, path])
+  const before = { baseVersion: '0.1.1', baseUnreleased: '# Unreleased\n' }
+  assert.deepEqual(diff(revert, { ...before, skip: true }), [])
+  const errors = diff(revert, before)
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /changelog\/0\.1\.1\.md .*deleted or renamed/)
 })
 
 // A checkout with one released version, and a runtime that answers git, gh, npm and node from
@@ -774,4 +813,78 @@ test('the commands release gives for a run interrupted on its release branch lea
     assert.equal(git(dir, 'branch', '--list', 'release/v0.1.2'), '')
     assert.equal(git(origin, 'branch', '--list', 'release/v0.1.2'), '')
   }
+})
+
+// A checkout with a shipped file, an unreleased entry, and this repository's scripts, so
+// that the command reads a real diff. `change` makes the branch's commit, and main then moves on.
+function gate(t, change, { skip = '', behind = () => {} } = {}) {
+  const { dir } = repository(t)
+  const at = (...path) => join(dir, ...path)
+  mkdirSync(at('scripts'))
+  for (const name of ['check-release.mjs', 'release.mjs']) copyFileSync(fileURLToPath(new URL(`../../scripts/${name}`, import.meta.url)), at('scripts', name))
+  mkdirSync(at('src'))
+  writeFileSync(at('src', 'cli.mjs'), 'export const one = 1\nexport const two = 2\nexport const three = 3\n')
+  writeFileSync(at('changelog', 'unreleased.md'), UNRELEASED)
+  commit(dir, 'feat: work that is not released yet')
+  git(dir, 'switch', '--quiet', '--create', 'work')
+  change(at)
+  commit(dir, 'feat: the pull request')
+  git(dir, 'switch', '--quiet', 'main')
+  behind(at)
+  git(dir, 'add', '--all')
+  git(dir, 'commit', '--quiet', '--allow-empty', '--message', 'feat: main moves on')
+  git(dir, 'switch', '--quiet', 'work')
+  const { GITHUB_ACTIONS, ...env } = GIT_ENV
+  const r = spawnSync(process.execPath, ['scripts/check-release.mjs', '--base', 'main'], { cwd: dir, encoding: 'utf8', env: { ...env, SKIP_CHANGELOG: skip } })
+  return { code: r.status, errors: r.stderr.replace(/\r/g, '').split('\n').filter(Boolean) }
+}
+
+const PASS = { code: 0, errors: [] }
+const ship = at => writeFileSync(at('src', 'cli.mjs'), 'export const one = 2\n')
+const entry = (at, text) => writeFileSync(at('changelog', 'unreleased.md'), `${UNRELEASED}- ${text}\n`)
+const reword = at => writeFileSync(at('changelog', '0.1.0.md'), `${readFileSync(at('changelog', '0.1.0.md'), 'utf8')}- More.\n`)
+
+test('the gate reads entries and released files from a real diff, and skip-changelog waives both rules', t => {
+  assert.deepEqual(gate(t, at => (ship(at), entry(at, 'The pull request.'))), PASS)
+  const both = gate(t, at => (ship(at), reword(at)))
+  assert.equal(both.code, 1)
+  assert.equal(both.errors.length, 2)
+  assert.match(both.errors[0], /^error: 1 shipped file/)
+  assert.match(both.errors[1], /^error: changelog\/0\.1\.0\.md .*modified/)
+  assert.deepEqual(gate(t, at => (ship(at), reword(at)), { skip: '1' }), PASS)
+})
+
+test('the gate sees a shipped file that moved elsewhere or has a name git would quote, and a renamed release file', t => {
+  const moved = gate(t, at => renameSync(at('src', 'cli.mjs'), at('cli.mjs')))
+  assert.equal(moved.code, 1)
+  assert.match(moved.errors.join('\n'), /^error: 1 shipped file.*src\/cli\.mjs/)
+  assert.match(gate(t, at => writeFileSync(at('src', 'é.mjs'), '')).errors.join('\n'), /^error: 1 shipped file/)
+  const renamed = gate(t, at => renameSync(at('changelog', '0.1.0.md'), at('changelog', 'first.md')))
+  assert.equal(renamed.code, 1)
+  assert.match(renamed.errors.join('\n'), /^error: changelog\/0\.1\.0\.md .*deleted or renamed/)
+})
+
+test('the gate compares with the merge base, so a branch that is behind answers only for its own changes', t => {
+  const elsewhere = at => {
+    ship(at)
+    entry(at, 'The work on main.')
+    reword(at)
+  }
+  assert.deepEqual(gate(t, at => writeFileSync(at('README.md'), 'Only the docs.\n'), { behind: elsewhere }), PASS)
+  // The release that main cut meanwhile neither lowers this branch's version nor takes its entry away.
+  assert.deepEqual(gate(t, at => (ship(at), entry(at, 'The pull request.')), { behind: at => cut(at(), '0.1.2') }), PASS)
+  // An entry that the branch had from the start is not new because main has released it since.
+  assert.match(gate(t, ship, { behind: at => cut(at(), '0.1.2') }).errors.join('\n'), /^error: 1 shipped file/)
+})
+
+test('the gate passes the pull request a release opens, and its revert only with skip-changelog', t => {
+  assert.deepEqual(gate(t, at => cut(at(), '0.1.2')), PASS)
+  // Back to what main was before it released 0.1.1: one version lower, with the entries put back.
+  const revert = at => {
+    for (const file of ['.claude-plugin/plugin.json', 'package.json', 'package-lock.json']) writeFileSync(at(file), readFileSync(at(file), 'utf8').replaceAll('0.1.1', '0.1.0'))
+    writeFileSync(at('CHANGELOG.md'), readFileSync(at('CHANGELOG.md'), 'utf8').replace(/^- \[0\.1\.1\].*\n/m, ''))
+    rmSync(at('changelog', '0.1.1.md'))
+  }
+  assert.match(gate(t, revert).errors.join('\n'), /changelog\/0\.1\.1\.md .*deleted or renamed/)
+  assert.deepEqual(gate(t, revert, { skip: '1' }), PASS)
 })
