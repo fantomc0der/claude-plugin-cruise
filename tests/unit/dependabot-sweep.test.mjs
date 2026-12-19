@@ -96,6 +96,8 @@ function sweep(prs, { dryRun = false } = {}) {
     if (pr.mergeRefused) put(`merge-${pr.number}.fail`, '')
     if (pr.conflicts) put(`pulls-${pr.number}-update-branch.fail`, '')
   }
+  // The token is a placeholder so that a real gh, were one found ahead of the stand-in, could
+  // not act on the repository.
   const env = { ...process.env, GH_STUB_DIR: dir, GH_TOKEN: 'none', REPO, DRY_RUN: String(dryRun) }
   const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
   env[key] = stubDir + delimiter + (env[key] ?? '')
