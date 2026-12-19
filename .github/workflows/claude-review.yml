@@ -131,18 +131,25 @@ jobs:
 
             Tracking comment format:
             Open with a one-line verdict. List blocking findings first, then non-blocking ones, each linked to its inline comment. Do not restate the PR description. Keep notes on what you checked and found sound to one short paragraph.
-          # `--permission-mode default` denies every command no rule below
-          # covers, so the review reads the pull request and never runs its
-          # code. The action's default, auto mode, lets a safety review decide
-          # those commands instead, and a review then runs the tests in a job
-          # that holds the API key.
+          # `--permission-mode default` makes the list below a limit: a headless
+          # run in that mode denies whatever would otherwise ask for approval,
+          # which leaves the listed commands and plain read-only ones such as
+          # `cat`. So the review reads the pull request and never runs its code.
+          # The action's default, auto mode, lets a safety review decide those
+          # commands instead, and a review then runs the tests in a job that
+          # holds the API key.
+          #
+          # `track_progress` makes this a tag-mode run, the kind that answers an
+          # `@claude` mention, which is what gives the review its tracking
+          # comment. The action allows such a run its own wrappers for git add,
+          # commit, push, and rm, and the deny rules below take them away.
           claude_args: |
             --model claude-sonnet-5
             --fallback-model "claude-opus-5[1m]"
             --effort xhigh
             --permission-mode default
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*)"
-            --disallowedTools "Edit,Write,NotebookEdit"
+            --disallowedTools "Edit,Write,NotebookEdit,Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git rm:*)"
       # The action hides Claude's messages from the job log, so a review that
       # stops without posting leaves nothing to diagnose. The transcript holds
       # only this public repository's content and the review's reasoning.
