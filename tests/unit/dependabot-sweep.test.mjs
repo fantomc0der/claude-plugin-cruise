@@ -59,7 +59,18 @@ refuse() {
 }
 case "\${args[0]} \${args[1]}" in
   "pr list") serve list ;;
-  "pr merge") refuse "merge-\${args[2]}" ;;
+  "pr merge")
+    refuse "merge-\${args[2]}"
+    # What gh does with --auto when nothing is left to wait for: it merges, and main moves.
+    if [ -f "$dir/merge-\${args[2]}.now" ]; then
+      pull=$dir/pulls-\${args[2]}.json
+      sha=$(jq -r '.head.sha' "$pull" | tr -d '\\r')
+      jq '.state = "closed" | .merged = true' "$pull" >"$pull.new"
+      mv "$pull.new" "$pull"
+      echo '{"behind_by":1}' >"$dir/compare-main...$sha.json"
+      echo >"$dir/pulls-\${args[2]}-update-branch.fail"
+    fi
+    ;;
   "api repos/$REPO/"*)
     name=\${args[1]#"repos/$REPO/"}
     name=\${name//\\//-}
@@ -94,6 +105,7 @@ function sweep(prs, { dryRun = false } = {}) {
     put(`pulls-${pr.number}-commits.json`, pr.commits)
     put(`compare-main...${pr.pull.head.sha}.json`, { behind_by: pr.behind ?? 0 })
     if (pr.mergeRefused) put(`merge-${pr.number}.fail`, '')
+    if (pr.mergesNow) put(`merge-${pr.number}.now`, '')
     if (pr.conflicts) put(`pulls-${pr.number}-update-branch.fail`, '')
   }
   // The token is a placeholder so that a real gh, were one found ahead of the stand-in, could
@@ -105,7 +117,7 @@ function sweep(prs, { dryRun = false } = {}) {
   const r = spawnSync('bash', ['-e', scriptFile], { encoding: 'utf8', env })
   const log = join(dir, 'calls.log')
   const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []
-  return { status: r.status, out: r.stdout + r.stderr, changes: calls.filter(c => c.startsWith('pr merge') || c.includes('-X PUT')) }
+  return { status: r.status, out: r.stdout + r.stderr, calls, changes: calls.filter(c => c.startsWith('pr merge') || c.includes('-X PUT')) }
 }
 
 // The shape of a real Dependabot commit message, from a pull request of the sibling
@@ -190,6 +202,16 @@ test('sweep: a patch update gets auto-merge pinned to its head, and an update wh
   assert.deepEqual(r.changes, [merge(7), update(7), merge(8)])
   assert.match(r.out, /Updated #7, which was 2 commit\(s\) behind main/)
   assert.match(r.out, /#8: up to date with main/)
+})
+
+test('sweep: a pull request that the merge call merges on the spot is reported as merged and left alone', { skip }, () => {
+  const r = sweep([pr(7, { mergesNow: true }), pr(8, { behind: 1 })])
+  assert.equal(r.status, 0, r.out)
+  assert.deepEqual(r.changes, [merge(7), merge(8), update(8)])
+  assert.match(r.out, /Merged #7, which had nothing left to wait for/)
+  assert.doesNotMatch(r.out, /Enabled squash auto-merge for #7|#7: up to date/)
+  const compared = r.calls.findIndex(c => c.includes('/compare/main...head7'))
+  assert.ok(compared !== -1 && compared < r.calls.indexOf(merge(7)), 'how far #7 is behind main is read before the merge call')
 })
 
 test('sweep: an npm group of minor and patch updates is eligible', { skip }, () => {

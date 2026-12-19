@@ -130,10 +130,20 @@ jobs:
               return 0
             fi
 
+            # Read before the merge call below, which can move main itself.
+            behind=$(gh api "repos/$REPO/compare/main...$sha" --jq '.behind_by')
+
             # The ruleset on main decides when the merge happens: auto-merge
-            # waits for the required checks and an up-to-date branch.
+            # waits for the required checks and an up-to-date branch. When both
+            # already hold, as they do once Dependabot's CI run has passed on a
+            # current branch, `gh pr merge --auto` merges on the spot instead,
+            # and a merged pull request needs nothing more.
             if [ "$(jq -r '.auto_merge != null' <<<"$info")" != "true" ]; then
               if act gh pr merge "$pr" --repo "$REPO" --squash --auto --match-head-commit "$sha"; then
+                if [ "$(gh api "repos/$REPO/pulls/$pr" --jq '.merged')" = "true" ]; then
+                  echo "::notice::Merged #$pr, which had nothing left to wait for."
+                  return 0
+                fi
                 echo "::notice::${note}Enabled squash auto-merge for #$pr."
               else
                 echo "::error::Could not enable auto-merge for #$pr."
@@ -147,7 +157,6 @@ jobs:
             # `@dependabot rebase`, so the branch is updated here. That merges
             # package-lock.json as text instead of regenerating it, and `npm ci`
             # in CI fails on a lockfile that no longer matches package.json.
-            behind=$(gh api "repos/$REPO/compare/main...$sha" --jq '.behind_by')
             if [ "$behind" -eq 0 ]; then
               echo "#$pr: up to date with main."
               return 0
