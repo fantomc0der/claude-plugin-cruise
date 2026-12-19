@@ -167,6 +167,7 @@ test('the sweep workflow has no pull request trigger and gives the job token not
   assert.doesNotMatch(workflow, /^\s*pull_request(_target)?:/m)
   assert.match(workflow, /^permissions: \{\}$/m)
   assert.match(workflow, /^ {2}workflow_run:\n {4}workflows: \[CI\]\n {4}types: \[completed\]$/m)
+  assert.match(readFileSync(join(root, '.github', 'workflows', 'ci.yml'), 'utf8'), /^name: CI\r?$/m)
   assert.match(workflow, /^ {2}push:\n {4}branches:\n {6}- main$/m)
   assert.match(workflow, /^ {2}schedule:\n {4}- cron: /m)
   assert.match(workflow, /^ {2}workflow_dispatch:\n {4}inputs:\n {6}dry_run:$/m)
