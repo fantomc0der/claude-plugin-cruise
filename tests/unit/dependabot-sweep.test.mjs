@@ -1,123 +1,36 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { root } from './helpers.mjs'
+import { REPO, envValue, runStep, skip, stepScript, workflowText } from './workflow-steps.mjs'
 
-// Runs the sweep script of dependabot-auto-merge.yml, taken from the workflow file as the
-// runner would run it, against canned API responses. `gh` is a stand-in that serves the
-// files a scenario wrote and logs every call, so a test can say exactly what was changed.
+// The sweep script of dependabot-auto-merge.yml against canned API responses.
 
-const REPO = 'fantomc0der/claude-plugin-cruise'
-const workflow = readFileSync(join(root, '.github', 'workflows', 'dependabot-auto-merge.yml'), 'utf8').replace(/\r\n/g, '\n')
+const workflow = workflowText('dependabot-auto-merge.yml')
+const script = stepScript(workflow)
+const PREFIX = envValue(workflow, 'MAINTENANCE_PREFIX')
+// The account PR_AUTOMATION_PAT belongs to, which opens the maintenance pull request.
+const ME = 'maintainer'
 
-function sweepScript() {
-  const lines = workflow.split('\n')
-  const at = lines.findIndex(l => /^\s*run: \|\s*$/.test(l))
-  assert.notEqual(at, -1, 'the workflow has a run block')
-  const indent = lines[at].search(/\S/) + 2
-  const body = []
-  for (const l of lines.slice(at + 1)) {
-    if (l.trim() !== '' && l.search(/\S/) < indent) break
-    body.push(l.slice(indent))
-  }
-  return body.join('\n')
-}
-
-const GH = `#!/usr/bin/env bash
-set -euo pipefail
-dir=$GH_STUB_DIR
-printf '%s\\n' "$*" >>"$dir/calls.log"
-filter=.
-method=GET
-args=()
-while [ $# -gt 0 ]; do
-  case $1 in
-    --jq) filter=$2; shift 2 ;;
-    -X) method=$2; shift 2 ;;
-    -f | --repo | --app | --state | --base | --limit | --json | --match-head-commit) shift 2 ;;
-    --paginate | --silent | --squash | --auto) shift ;;
-    -*) echo "gh stand-in: unexpected flag $1" >&2; exit 2 ;;
-    *) args+=("$1"); shift ;;
-  esac
-done
-serve() {
-  if [ ! -f "$dir/$1.json" ]; then
-    echo "gh: Not Found (HTTP 404)" >&2
-    exit 1
-  fi
-  # jq for Windows ends its lines with a carriage return, which gh never prints.
-  jq -r "$filter" "$dir/$1.json" | tr -d '\\r'
-}
-refuse() {
-  if [ -f "$dir/$1.fail" ]; then
-    echo "gh: refused (HTTP 422)" >&2
-    exit 1
-  fi
-}
-case "\${args[0]} \${args[1]}" in
-  "pr list") serve list ;;
-  "pr merge")
-    refuse "merge-\${args[2]}"
-    # What gh does with --auto when nothing is left to wait for: it merges, and main moves.
-    if [ -f "$dir/merge-\${args[2]}.now" ]; then
-      pull=$dir/pulls-\${args[2]}.json
-      sha=$(jq -r '.head.sha' "$pull" | tr -d '\\r')
-      jq '.state = "closed" | .merged = true' "$pull" >"$pull.new"
-      mv "$pull.new" "$pull"
-      echo '{"behind_by":1}' >"$dir/compare-main...$sha.json"
-      echo >"$dir/pulls-\${args[2]}-update-branch.fail"
-    fi
-    ;;
-  "api repos/$REPO/"*)
-    name=\${args[1]#"repos/$REPO/"}
-    name=\${name//\\//-}
-    if [ "$method" = GET ]; then serve "$name"; else refuse "$name"; fi
-    ;;
-  *) echo "gh stand-in: unexpected call $*" >&2; exit 2 ;;
-esac
-`
-
-const stubDir = mkdtempSync(join(tmpdir(), 'cruise-gh-'))
-writeFileSync(join(stubDir, 'gh'), GH)
-chmodSync(join(stubDir, 'gh'), 0o755)
-const scriptFile = join(stubDir, 'sweep.sh')
-writeFileSync(scriptFile, sweepScript())
-const probeFile = join(stubDir, 'probe.sh')
-writeFileSync(probeFile, 'command -v jq >/dev/null\n')
-
-// The workflow runs on ubuntu-latest, so on a Linux runner these tests must run. Anywhere
-// else they need a bash that reads host paths and has jq, which Git Bash on Windows is and
-// the WSL launcher that a plain Windows PATH finds first is not.
-const usable = spawnSync('bash', ['--noprofile', '--norc', probeFile]).status === 0
-const required = process.env.GITHUB_ACTIONS === 'true' && process.platform === 'linux'
-const skip = usable || required ? false : 'needs bash and jq on PATH'
-
-function sweep(prs, { dryRun = false } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'cruise-sweep-'))
-  const put = (name, value) => writeFileSync(join(dir, name), typeof value === 'string' ? value : JSON.stringify(value))
-  put('list.json', prs.map(pr => ({ number: pr.number })))
-  for (const pr of prs) {
+// `prs` are the pull requests Dependabot opened and `maintenance` every other open one. `me`
+// is what `gh api user` answers, or null for a token that cannot say.
+function sweep(prs, { dryRun = false, maintenance = [], me = ME } = {}) {
+  const files = { 'list.json': prs.map(pr => ({ number: pr.number })) }
+  const all = [...prs, ...maintenance]
+  files['pulls.json'] = all.map(pr => ({ number: pr.number, head: { ref: pr.pull.head.ref } }))
+  if (me !== null) files['user.json'] = { login: me }
+  for (const pr of all) {
     if (pr.unreadable) continue
-    put(`pulls-${pr.number}.json`, pr.pull)
-    put(`pulls-${pr.number}-commits.json`, pr.commits)
-    put(`compare-main...${pr.pull.head.sha}.json`, { behind_by: pr.behind ?? 0 })
-    if (pr.mergeRefused) put(`merge-${pr.number}.fail`, '')
-    if (pr.mergesNow) put(`merge-${pr.number}.now`, '')
-    if (pr.conflicts) put(`pulls-${pr.number}-update-branch.fail`, '')
+    files[`pulls-${pr.number}.json`] = pr.pull
+    if (pr.commits) files[`pulls-${pr.number}-commits.json`] = pr.commits
+    files[`compare-main...${pr.pull.head.sha}.json`] = { behind_by: pr.behind ?? 0 }
+    if (pr.mergeRefused) files[`merge-${pr.number}.fail`] = ''
+    if (pr.mergesNow) files[`merge-${pr.number}.now`] = ''
+    if (pr.conflicts || pr.lands) files[`pulls-${pr.number}-update-branch.fail`] = ''
+    if (pr.lands) files[`pulls-${pr.number}-update-branch.lands`] = ''
   }
-  // The token is a placeholder so that a real gh, were one found ahead of the stand-in, could
-  // not act on the repository.
-  const env = { ...process.env, GH_STUB_DIR: dir, GH_TOKEN: 'none', REPO, DRY_RUN: String(dryRun) }
-  const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
-  env[key] = stubDir + delimiter + (env[key] ?? '')
-  // A step that names no shell runs as `bash -e {0}`.
-  const r = spawnSync('bash', ['-e', scriptFile], { encoding: 'utf8', env })
-  const log = join(dir, 'calls.log')
-  const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []
-  return { status: r.status, out: r.stdout + r.stderr, calls, changes: calls.filter(c => c.startsWith('pr merge') || c.includes('-X PUT')) }
+  return runStep(script, { files, env: { DRY_RUN: String(dryRun), MAINTENANCE_PREFIX: PREFIX } })
 }
 
 // The shape of a real Dependabot commit message, from a pull request of the sibling
@@ -167,8 +80,25 @@ function pr(number, { updates = [['anthropics/claude-code-action', 'patch']], gr
       draft: false,
       base: { ref: 'main' },
       user: { login: 'dependabot[bot]', type: 'Bot' },
-      head: { sha: commits.at(-1).sha, repo: { full_name: REPO } },
+      head: { ref: `dependabot/npm_and_yarn/x-${number}`, sha: commits.at(-1).sha, repo: { full_name: REPO } },
       auto_merge: null,
+      ...pull,
+    },
+    ...rest,
+  }
+}
+
+// The pull request the Dependency Maintenance workflow opens and arms.
+function upkeep(number, { pull = {}, head = {}, ...rest } = {}) {
+  return {
+    number,
+    pull: {
+      state: 'open',
+      draft: false,
+      base: { ref: 'main' },
+      user: { login: ME, type: 'User' },
+      head: { ref: `${PREFIX}${number}`, sha: `head${number}`, repo: { full_name: REPO }, ...head },
+      auto_merge: { merge_method: 'squash' },
       ...pull,
     },
     ...rest,
@@ -268,7 +198,7 @@ test('sweep: a commit pushed from a clone or an unverified commit leaves the pul
 
 test('sweep: a pull request from a fork, a draft, a closed one, and one by someone else are skipped', { skip }, () => {
   const r = sweep([
-    pr(1, { pull: { head: { sha: 'head1', repo: { full_name: 'someone/claude-plugin-cruise' } } } }),
+    pr(1, { pull: { head: { ref: 'dependabot/x', sha: 'head1', repo: { full_name: 'someone/claude-plugin-cruise' } } } }),
     pr(2, { pull: { draft: true } }),
     pr(3, { pull: { state: 'closed' } }),
     pr(4, { pull: { user: { login: 'fantomc0der', type: 'User' } } }),
@@ -280,10 +210,10 @@ test('sweep: a pull request from a fork, a draft, a closed one, and one by someo
 })
 
 test('sweep: a head that moved while it was being read is skipped', { skip }, () => {
-  const stale = pr(1, { pull: { head: { sha: 'gone', repo: { full_name: REPO } } } })
+  const stale = pr(1, { pull: { head: { ref: 'dependabot/x', sha: 'gone', repo: { full_name: REPO } } } })
   const overtaken = pr(2, {
     commits: [commit('dep', ['base'], bump([['actions/checkout', 'patch']])), commit('head2', ['dep', 'main1'], 'Merge', { author: 'fantomc0der' })],
-    pull: { head: { sha: 'dep', repo: { full_name: REPO } } },
+    pull: { head: { ref: 'dependabot/x', sha: 'dep', repo: { full_name: REPO } } },
   })
   const r = sweep([stale, overtaken])
   assert.equal(r.status, 0, r.out)
@@ -307,4 +237,68 @@ test('sweep: a dry run reports what it would do and changes nothing', { skip }, 
   assert.deepEqual(r.changes, [])
   assert.match(r.out, new RegExp(`dry run: gh ${merge(7).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
   assert.match(r.out, /Dry run, nothing changed: Updated #7/)
+})
+
+test('sweep: an armed maintenance pull request is updated when it is behind main, and never armed or merged', { skip }, () => {
+  const r = sweep([], { maintenance: [upkeep(21, { behind: 3 }), upkeep(22)] })
+  assert.equal(r.status, 0, r.out)
+  assert.deepEqual(r.changes, [update(21)])
+  assert.match(r.out, /No open Dependabot pull requests/)
+  assert.match(r.out, /Updated #21, which was 3 commit\(s\) behind main/)
+  assert.match(r.out, /#22: up to date with main/)
+})
+
+test('sweep: a maintenance pull request without auto-merge is left as its owner left it', { skip }, () => {
+  const r = sweep([], { maintenance: [upkeep(21, { behind: 3, pull: { auto_merge: null } })] })
+  assert.equal(r.status, 0, r.out)
+  assert.deepEqual(r.changes, [])
+  assert.match(r.out, /#21: left for a person, auto-merge is not enabled/)
+})
+
+test('sweep: only a pull request the token\'s account opened from this repository on the prefix branch counts as maintenance', { skip }, () => {
+  const r = sweep([], {
+    maintenance: [
+      upkeep(21, { behind: 1, head: { repo: { full_name: 'someone/claude-plugin-cruise' } } }),
+      upkeep(22, { behind: 1, pull: { user: { login: 'someone', type: 'User' } } }),
+      upkeep(23, { behind: 1, head: { ref: 'ci/dependency-maintenance' } }),
+      upkeep(24, { behind: 1, pull: { draft: true } }),
+      upkeep(25, { behind: 1, pull: { base: { ref: 'release' } } }),
+      upkeep(26, { behind: 1, pull: { state: 'closed' } }),
+    ],
+  })
+  assert.equal(r.status, 0, r.out)
+  assert.deepEqual(r.changes, [])
+  for (const n of [21, 22, 24, 25, 26]) assert.match(r.out, new RegExp(`#${n}: skipped, not an open maintenance pull request that ${ME} opened`))
+  assert.doesNotMatch(r.out, /#23/)
+  assert.ok(!r.calls.some(c => c.includes('/pulls/23')), 'a branch without the prefix is not read at all')
+})
+
+test('sweep: a maintenance pull request that merges between the read and the update is not an error', { skip }, () => {
+  const r = sweep([], { maintenance: [upkeep(21, { behind: 1, lands: true }), upkeep(22, { behind: 1 })] })
+  assert.equal(r.status, 0, r.out)
+  assert.deepEqual(r.changes, [update(21), update(22)])
+  assert.match(r.out, /#21: merged or closed while it was being swept/)
+  assert.doesNotMatch(r.out, /::error::/)
+})
+
+test('sweep: a maintenance pull request that cannot be updated fails the run, and the others are still swept', { skip }, () => {
+  const r = sweep([pr(7)], { maintenance: [upkeep(21, { behind: 1, conflicts: true }), upkeep(22, { behind: 1 })] })
+  assert.equal(r.status, 1, r.out)
+  assert.deepEqual(r.changes, [merge(7), update(21), update(22)])
+  assert.match(r.out, /Could not update #21 with main\. It may conflict; closing it lets the next Dependency Maintenance run rebuild it/)
+  assert.match(r.out, /The sweep of #21 failed/)
+})
+
+test('sweep: a token that cannot name its account fails the run after the Dependabot pull requests were swept', { skip }, () => {
+  const r = sweep([pr(7)], { maintenance: [upkeep(21, { behind: 1 })], me: null })
+  assert.equal(r.status, 1, r.out)
+  assert.deepEqual(r.changes, [merge(7)])
+  assert.match(r.out, /Could not read which account PR_AUTOMATION_PAT belongs to/)
+})
+
+test('sweep: a dry run updates no maintenance pull request', { skip }, () => {
+  const r = sweep([], { maintenance: [upkeep(21, { behind: 2 })], dryRun: true })
+  assert.equal(r.status, 0, r.out)
+  assert.deepEqual(r.changes, [])
+  assert.match(r.out, /Dry run, nothing changed: Updated #21, which was 2 commit\(s\) behind main/)
 })
