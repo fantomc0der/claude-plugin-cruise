@@ -3,14 +3,14 @@ name: Dependabot Auto-Merge
 # GitHub blocks `pull_request_target` on public repositories by default, and a
 # `pull_request` run started by Dependabot gets no repository secrets, so this
 # workflow cannot act on a Dependabot pull request from the pull request's own
-# event. It sweeps every open Dependabot pull request instead: after a finished
-# CI run, on a push to main, and on a daily schedule, which only ever run the
-# default branch's copy of this file, and on a manual dispatch, which runs the
-# copy on the ref it is given and takes write access to the repository.
+# event. It sweeps every open Dependabot pull request instead: after a CI run,
+# on a push to main, and once a day, which only ever run the default branch's
+# copy of this file, and on a manual dispatch, which takes write access.
 #
-# The same sweep keeps the pull request that the Dependency Maintenance workflow
-# opens up to date with main. That workflow enables auto-merge itself, so a
-# stale branch is the only thing left that would strand its pull request.
+# The same sweep keeps the pull request that the Dependency Maintenance
+# workflow (dependabot-fix.yml) opens up to date with main. That workflow
+# enables auto-merge itself, so a stale branch is the only thing left that
+# would strand its pull request.
 #
 # The event payload decides only whether the sweep runs. Every pull request is
 # read back from the API, and nothing from a pull request is checked out or
@@ -23,6 +23,7 @@ name: Dependabot Auto-Merge
 # sweep per label that finds nothing new.
 on:
   workflow_run:
+    # The `name:` of ci.yml.
     workflows: [CI]
     types: [completed]
   push:
@@ -38,9 +39,10 @@ on:
         default: false
 
 # Sweeps are idempotent, so a queued one can stand in for any that arrive
-# while another is running.
+# while another is running. A dry run changes nothing, so it queues apart and
+# never takes the place of a sweep that would.
 concurrency:
-  group: dependabot-auto-merge
+  group: dependabot-auto-merge${{ inputs.dry_run && '-dry-run' || '' }}
   cancel-in-progress: false
 
 # Every call below uses PR_AUTOMATION_PAT. A merge or branch update made with
@@ -49,10 +51,10 @@ permissions: {}
 
 jobs:
   sweep:
-    # CI finishes on every pull request, but only a run Dependabot started can
-    # change what the sweep finds. A maintenance pull request is already armed
-    # when it opens and falls behind only when main moves, which the push
-    # trigger covers. The daily run catches one that opened already behind.
+    # CI finishes on every pull request and every push to main, but only a run
+    # Dependabot started can change what the sweep finds. A maintenance pull
+    # request falls behind only when main moves, which the push trigger covers,
+    # and the daily run catches one that opened already behind.
     if: |
       github.event_name != 'workflow_run' ||
       github.event.workflow_run.actor.login == 'dependabot[bot]'
@@ -85,7 +87,8 @@ jobs:
 
           # main requires branches to be up to date, so each merge leaves the
           # other open pull requests unable to merge until main is merged into
-          # them. The update is pinned to the head that was just checked.
+          # them, whatever the state of their checks. The update is pinned to
+          # the head that was just checked.
           bring_up_to_date() {
             local pr=$1 sha=$2 behind=$3 advice=$4 state
 
@@ -107,7 +110,8 @@ jobs:
           }
 
           sweep_pr() {
-            local pr=$1 info sha ours commits current foreign messages updates types behind
+            local pr=$1 info sha ours commits current foreign messages entries types
+            local behind
 
             info=$(gh api "repos/$REPO/pulls/$pr")
             sha=$(jq -r '.head.sha' <<<"$info")
@@ -148,17 +152,29 @@ jobs:
               return 0
             fi
 
-            # Dependabot lists each dependency it updated in the commit message
-            # and records an update type for the ones it can classify. Every
-            # one must be a patch or minor update, and a dependency with no
-            # recorded type is not assumed to be safe, so there must be as many
-            # types as dependencies.
+            # Dependabot lists each dependency it updates in the commit message,
+            # npm and Actions alike, as a `- dependency-name:` entry that carries
+            # an `update-type:`. Every one must be a patch or minor update, and
+            # an entry with no recorded type is not assumed to be safe.
             messages=$(jq -r '.[] | select(.dependabot) | .message' <<<"$commits")
-            updates=$(grep -cE '^[[:space:]]*-[[:space:]]+dependency-name:' <<<"$messages" || true)
+            entries=$(grep -c '^- dependency-name:' <<<"$messages" || true)
             types=$(sed -n 's/^[[:space:]]*update-type:[[:space:]]*//p' <<<"$messages")
-            if [ -z "$types" ] || [ "$(grep -c '' <<<"$types")" -ne "$updates" ] \
+            if [ -z "$types" ] || [ "$(wc -l <<<"$types")" -ne "$entries" ] \
               || grep -qvxE 'version-update:semver-(patch|minor)' <<<"$types"; then
               echo "#$pr: left for a person, it is not only patch and minor updates."
+              return 0
+            fi
+
+            # Dependabot rebases a conflicting pull request while the branch is
+            # only its own commits. Once the branch carries a merge of main,
+            # which the update below gives every branch that falls behind, it
+            # leaves the branch alone, and nothing here can resolve a conflict.
+            if [ "$(jq -r '.mergeable == false' <<<"$info")" = "true" ]; then
+              if [ "$(jq 'any(.[]; .update)' <<<"$commits")" = "true" ]; then
+                echo "::error::#$pr conflicts with main and Dependabot no longer rebases it. Comment \`@dependabot recreate\` on it to have it rebuilt."
+                return 1
+              fi
+              echo "#$pr: conflicts with main, waiting for Dependabot to rebase it."
               return 0
             fi
 
@@ -166,27 +182,26 @@ jobs:
             behind=$(gh api "repos/$REPO/compare/main...$sha" --jq '.behind_by')
 
             # The ruleset on main decides when the merge happens: auto-merge
-            # waits for the required checks and an up-to-date branch. When both
-            # already hold, as they do once Dependabot's CI run has passed on a
-            # current branch, `gh pr merge --auto` merges on the spot instead,
-            # and a merged pull request needs nothing more.
+            # waits for the required checks and an up-to-date branch. A pull
+            # request that already has both is not armed by `gh pr merge
+            # --auto`, it is merged on the spot, and a merged pull request
+            # needs nothing more.
             if [ "$(jq -r '.auto_merge != null' <<<"$info")" != "true" ]; then
-              if act gh pr merge "$pr" --repo "$REPO" --squash --auto --match-head-commit "$sha"; then
-                if [ "$(gh api "repos/$REPO/pulls/$pr" --jq '.merged')" = "true" ]; then
-                  echo "::notice::Merged #$pr, which had nothing left to wait for."
-                  return 0
-                fi
-                echo "::notice::${note}Enabled squash auto-merge for #$pr."
-              else
+              if ! act gh pr merge "$pr" --repo "$REPO" --squash --auto --match-head-commit "$sha"; then
                 echo "::error::Could not enable auto-merge for #$pr."
                 return 1
               fi
+              if [ "$(gh api "repos/$REPO/pulls/$pr" --jq '.merged')" = "true" ]; then
+                echo "::notice::Merged #$pr, which already met every requirement of main."
+                return 0
+              fi
+              echo "::notice::${note}Enabled squash auto-merge for #$pr."
             fi
 
             # Dependabot only rebases on its weekly run or on a conflict, and
             # does not reliably answer `@dependabot rebase`, so the branch is
-            # updated here. That merges package-lock.json as text instead of
-            # regenerating it, and `npm ci` in CI fails on a lockfile that no
+            # updated here. The update merges package-lock.json as text instead
+            # of regenerating it, and `npm ci` in CI fails on a lockfile that no
             # longer matches package.json.
             bring_up_to_date "$pr" "$sha" "$behind" \
               "Dependabot rebases a conflicting pull request it still owns, and \`@dependabot recreate\` rebuilds one it does not."
