@@ -2,14 +2,21 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
-import { root } from './helpers.mjs'
+import { delimiter, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // Runs a `run:` step of a workflow, taken from the workflow file as the runner would run it,
 // against canned API responses. `gh` is a stand-in that serves the files a scenario wrote and
 // logs every call, so a test can say exactly what a step read and what it changed.
 
+// The one value here that belongs to this repository.
 export const REPO = 'fantomc0der/claude-plugin-cruise'
+
+export const OWNER = REPO.split('/')[0]
+// The same repository name under another account, as a fork has it.
+export const FORK = `someone/${REPO.split('/')[1]}`
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 export const workflowText = file => readFileSync(join(root, '.github', 'workflows', file), 'utf8').replace(/\r\n/g, '\n')
 
@@ -40,14 +47,14 @@ export function stepScript(text, name) {
 }
 
 // A scenario is a directory of files named after the call that reads them: `list` for
-// `gh pr list`, `list-head` for one with --head, `view-N`, `user`, and for `gh api` the path
-// under the repository with its slashes as dashes and no query. `<name>.1.json`, `<name>.2.json`
-// are the pages of a paginated call, and `<name>.fail` makes the call fail.
+// `gh pr list`, `list-head` for one with --head, `user`, and for `gh api` the path under the
+// repository with its slashes as dashes and no query. `<name>.1.json`, `<name>.2.json` are the
+// pages of a paginated call, and `<name>.fail` makes the call fail.
 const GH = `#!/usr/bin/env bash
 set -euo pipefail
 dir=$GH_STUB_DIR
 printf '%s\\n' "$*" >>"$dir/calls.log"
-filter=.
+filter=
 method=GET
 paginate=
 head=
@@ -65,7 +72,13 @@ while [ $# -gt 0 ]; do
   esac
 done
 page() {
-  jq -r "$filter" "$1"
+  # Without a filter gh prints the response as it came, and the pages of a paginated call
+  # back to back.
+  if [ -n "$filter" ]; then
+    jq -r "$filter" "$1"
+  else
+    cat "$1"
+  fi
 }
 refuse() {
   if [ -f "$dir/$1.fail" ]; then
@@ -93,7 +106,6 @@ merged() {
 }
 case "\${args[0]} \${args[1]}" in
   "pr list") if [ -n "$head" ]; then serve list-head; else serve list; fi ;;
-  "pr view") serve "view-\${args[2]}" ;;
   "pr merge")
     refuse "merge-\${args[2]}"
     # What gh does with --auto when nothing is left to wait for: it merges, and main moves.
@@ -124,7 +136,7 @@ case "\${args[0]} \${args[1]}" in
 esac
 `
 
-const stubDir = mkdtempSync(join(tmpdir(), 'cruise-gh-'))
+const stubDir = mkdtempSync(join(tmpdir(), 'workflow-gh-'))
 const standIn = join(stubDir, 'gh')
 writeFileSync(standIn, GH)
 chmodSync(standIn, 0o755)
@@ -163,20 +175,22 @@ export const skip = usable || required ? false : 'needs bash and jq on PATH, and
 let scripts = 0
 
 // `files` maps a scenario file name to its content, JSON unless it is a string. The result has
-// the exit status, the output, every gh call, and what the step wrote to GITHUB_OUTPUT.
+// the exit status, the output, every gh call, what the step wrote to GITHUB_OUTPUT, and the
+// empty directory it ran in, where anything it wrote by a relative path is found.
 export function runStep(script, { files = {}, env = {} } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'cruise-step-'))
+  const dir = mkdtempSync(join(tmpdir(), 'workflow-step-'))
+  const workspace = mkdtempSync(join(tmpdir(), 'workflow-workspace-'))
   for (const [name, value] of Object.entries(files)) writeFileSync(join(dir, name), typeof value === 'string' ? value : JSON.stringify(value))
   const scriptFile = join(stubDir, `step-${++scripts}.sh`)
   writeFileSync(scriptFile, script)
   const output = join(dir, 'github-output')
   writeFileSync(output, '')
   // A step that names no shell runs as `bash -e {0}`.
-  const r = spawnSync('bash', [guard, scriptFile], { encoding: 'utf8', env: environment({ GH_STUB_DIR: dir, GITHUB_OUTPUT: output, ...env }) })
+  const r = spawnSync('bash', [guard, scriptFile], { encoding: 'utf8', cwd: workspace, env: environment({ GH_STUB_DIR: dir, GITHUB_OUTPUT: output, ...env }) })
   const log = join(dir, 'calls.log')
   const calls = existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean) : []
   const outputs = Object.fromEntries(readFileSync(output, 'utf8').split(/\r?\n/).filter(Boolean).map(line => line.split(/=(.*)/s).slice(0, 2)))
-  return { status: r.status, out: r.stdout + r.stderr, calls, outputs, changes: calls.filter(c => c.startsWith('pr merge') || c.includes('-X PUT')) }
+  return { status: r.status, out: r.stdout + r.stderr, calls, outputs, workspace, changes: calls.filter(c => c.startsWith('pr merge') || c.includes('-X PUT')) }
 }
 
 // A time this many days ago, in the form the API gives.
