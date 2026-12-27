@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.png" alt="cruise: autonomous runs, from idea to verified code" width="100%"></p>
+
 # cruise
 
 Autonomous plan, build, verify, review runs for Claude Code that stay lean on tokens.
