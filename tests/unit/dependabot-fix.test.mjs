@@ -91,7 +91,7 @@ test('the maintenance workflow runs weekly or by hand, with a job token that onl
   assert.match(workflow, /^on:\n {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \d"\n {2}workflow_dispatch:\n$/m)
   assert.notEqual(workflow.match(/cron: "(\d+ \d+)/)[1], sweep.match(/cron: "(\d+ \d+)/)[1], 'not in the same slot as the sweep')
   assert.match(workflow, /^ {4}permissions:\n {6}contents: read\n {4}env:$/m)
-  assert.deepEqual([...new Set(workflow.match(/secrets\.\w+/g))].sort(), ['secrets.ANTHROPIC_API_KEY', 'secrets.PR_AUTOMATION_PAT'])
+  assert.deepEqual([...new Set(workflow.match(/secrets\.\w+/g))].sort(), ['secrets.CLAUDE_CODE_OAUTH_TOKEN', 'secrets.PR_AUTOMATION_PAT'])
 })
 
 test('the two workflows agree on the branch prefix of a maintenance pull request', () => {
